@@ -47,6 +47,7 @@ from procuregraph.composition import (
 )
 from procuregraph.composition import demo as composition_demo
 from procuregraph.composition import rails as composition_rails
+from procuregraph.domain.agents.status import AgentStatus
 from procuregraph.domain.mandate.status import MandateStatus
 from procuregraph.domain.payment.rail import Rail
 from procuregraph.domain.shared.ids import MissionId, PaymentId
@@ -510,10 +511,17 @@ class _LedgerHeadStub:
         self.drafts.append((mission_id, draft))
 
 
+class _AgentsStub:
+    async def get_for_update(self, agent_id: object) -> SimpleNamespace:
+        del agent_id
+        return SimpleNamespace(status=AgentStatus.ACTIVE)
+
+
 class _UnitStub:
     def __init__(self, existing: object | None) -> None:
         self.grants = _GrantsStub(existing)
         self.ledger_head = _LedgerHeadStub()
+        self.agents = _AgentsStub()
         self.committed = False
 
     async def __aenter__(self) -> _UnitStub:

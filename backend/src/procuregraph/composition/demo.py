@@ -40,6 +40,7 @@ from procuregraph.composition.settings import (
     _flag,
 )
 from procuregraph.domain.agents.grant import SpendGrant
+from procuregraph.domain.agents.status import AgentStatus
 from procuregraph.domain.evidence.envelope import EventDraft
 from procuregraph.domain.mandate.status import MandateStatus
 from procuregraph.domain.shared.clock import Clock
@@ -64,7 +65,12 @@ from procuregraph.interfaces.cli.demo import CardProbe, DemoSurfaces
 
 
 class DemoMissionGrantInitializer:
-    """Provision the labeled local operator grant for one mock-Rain mission."""
+    """Establish the demo agent's starting authority for one demo mission.
+
+    Provisions the labeled local operator grant and clears any freeze left over
+    from a previous mission's attack, so every demo mission — CLI or browser —
+    starts from the same clean, active baseline.
+    """
 
     def __init__(self, uow: UnitOfWorkFactory, agent_id: AgentId, clock: Clock) -> None:
         self._uow = uow
@@ -73,6 +79,16 @@ class DemoMissionGrantInitializer:
 
     async def initialize(self, mission: MissionReadModel) -> None:
         async with self._uow() as unit:
+            # A prior demo mission's attack freezes the demo agent GLOBALLY: the
+            # freeze lands on the single agent row, and only the grant revocation
+            # is mission-scoped. `make demo` reseeds (and thereby reactivates)
+            # the agent every run, but the browser/API path never reseeds — so
+            # without this, the SECOND live mission blocks its own legitimate
+            # purchase on agent_authority_inactive. Clearing a stale freeze here
+            # gives every demo mission the same clean start the CLI reseed gives.
+            agent = await unit.agents.get_for_update(self._agent_id)
+            if agent.status is AgentStatus.FROZEN:
+                agent.reactivate()
             existing = await unit.grants.mission_grant_for_update(self._agent_id, mission.id)
             if existing is None:
                 ceiling = Money(mission.total_budget_minor, USD)

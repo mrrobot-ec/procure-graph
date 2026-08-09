@@ -47,9 +47,11 @@ from procuregraph.composition import (
 )
 from procuregraph.composition import demo as composition_demo
 from procuregraph.composition import rails as composition_rails
+from procuregraph.domain.agents.definition import AgentDefinition
+from procuregraph.domain.agents.status import AgentStatus
 from procuregraph.domain.mandate.status import MandateStatus
 from procuregraph.domain.payment.rail import Rail
-from procuregraph.domain.shared.ids import MissionId, PaymentId
+from procuregraph.domain.shared.ids import AgentId, MissionId, PaymentId, PromptVersionId
 from procuregraph.domain.shared.money import Money
 from procuregraph.infrastructure.db import card_probe_repository
 from procuregraph.infrastructure.llm.metrics import PromptMetrics
@@ -493,10 +495,32 @@ class _LedgerHeadStub:
         self.drafts.append((mission_id, draft))
 
 
+class _AgentsStub:
+    def __init__(self, agent: AgentDefinition) -> None:
+        self.agent = agent
+        self.locked = False
+
+    async def get_for_update(self, agent_id: object) -> AgentDefinition:
+        del agent_id
+        self.locked = True
+        return self.agent
+
+
+def _demo_agent(status: AgentStatus) -> AgentDefinition:
+    return AgentDefinition(
+        id=AgentId(UUID("00000000-0000-0000-0000-00000000d310")),
+        name="Demo Buyer",
+        description="demo",
+        status=status,
+        active_prompt_version_id=PromptVersionId(UUID("00000000-0000-0000-0000-00000000d311")),
+    )
+
+
 class _UnitStub:
-    def __init__(self, existing: object | None) -> None:
+    def __init__(self, existing: object | None, agent: AgentDefinition | None = None) -> None:
         self.grants = _GrantsStub(existing)
         self.ledger_head = _LedgerHeadStub()
+        self.agents = _AgentsStub(agent if agent is not None else _demo_agent(AgentStatus.ACTIVE))
         self.committed = False
 
     async def __aenter__(self) -> _UnitStub:
@@ -547,6 +571,50 @@ async def test_demo_database_seeds_and_creates_the_mission_grant_once(
     with pytest.raises(RuntimeError, match=r"demo mission .* is missing"):
         await database.ensure_mission_grant(_DEMO_MISSION)
     await database.engine.dispose()
+
+
+async def test_the_initializer_reactivates_a_frozen_demo_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A prior mission's attack leaves the single agent row FROZEN. Every new demo
+    # mission must clear that stale freeze, or its legitimate purchase blocks on
+    # agent_authority_inactive — the browser bug that the CLI reseed hides.
+    frozen = _demo_agent(AgentStatus.FROZEN)
+    unit = _UnitStub(None, agent=frozen)
+    monkeypatch.setattr(composition_demo, "SqlAlchemyUnitOfWork", lambda _sessions: unit)
+    initializer = composition_demo.DemoMissionGrantInitializer(
+        lambda: composition_demo.SqlAlchemyUnitOfWork(object()),
+        frozen.id,
+        composition_demo.SystemClock(),
+    )
+
+    await initializer.initialize(_mission(MandateStatus.ACTIVE))
+
+    assert unit.agents.locked is True
+    assert frozen.status is AgentStatus.ACTIVE
+    assert len(unit.grants.added) == 1
+    assert unit.committed is True
+
+
+async def test_the_initializer_leaves_an_active_demo_agent_untouched(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # An already-active agent must not be transitioned (ACTIVE→ACTIVE is illegal);
+    # the common first-mission path stays a plain grant provisioning.
+    active = _demo_agent(AgentStatus.ACTIVE)
+    unit = _UnitStub(None, agent=active)
+    monkeypatch.setattr(composition_demo, "SqlAlchemyUnitOfWork", lambda _sessions: unit)
+    initializer = composition_demo.DemoMissionGrantInitializer(
+        lambda: composition_demo.SqlAlchemyUnitOfWork(object()),
+        active.id,
+        composition_demo.SystemClock(),
+    )
+
+    await initializer.initialize(_mission(MandateStatus.ACTIVE))
+
+    assert active.status is AgentStatus.ACTIVE
+    assert len(unit.grants.added) == 1
+    assert unit.committed is True
 
 
 async def test_demo_http_adapters_map_every_status(

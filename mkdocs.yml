@@ -1,5 +1,8 @@
 site_name: ProcureGraph
 site_description: Autonomous procurement for AI workloads — agents buy evidence before they buy services.
+site_url: https://mrrobot-ec.github.io/procure-graph/
+repo_url: https://github.com/mrrobot-ec/procure-graph
+repo_name: mrrobot-ec/procure-graph
 docs_dir: docs
 
 theme:
@@ -69,6 +72,7 @@ exclude_docs: |
 nav:
   - Home: index.md
   - Product Overview: presentation/01-product-deep-dive.md
+  - Use Cases: presentation/04-use-cases.md
   - Architecture: design/01-architecture.md
   - Data Model: design/02-database.md
   - System Diagrams:

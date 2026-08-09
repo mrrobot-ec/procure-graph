@@ -1,0 +1,6 @@
+# Documentation site (mkdocs). Install with:
+#   uv tool install mkdocs --with mkdocs-material --with pymdown-extensions
+# Then:  mkdocs serve   (preview)  |  mkdocs build   (static site -> ./site)
+mkdocs>=1.6
+mkdocs-material>=9.5
+pymdown-extensions>=10

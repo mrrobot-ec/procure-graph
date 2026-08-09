@@ -1,0 +1,2145 @@
+# API Playground
+Source: https://rain-sandbox-trial.mintlify.app/api-playground
+
+Explore Rain API flows interactively — configure a scenario, copy runnable cURL commands, and generate implementation prompts.
+
+<div />
+
+
+# Manually Implementing Encryption and Decryption
+Source: https://rain-sandbox-trial.mintlify.app/docs/manually-implementing-encryption-and-decryption
+
+
+
+You can encrypt and decrypt scoped card details using cryptographic functions. This method ensures only authorized users can securely retrieve full card details (PAN and CVC).
+
+<Warning>
+  #### Security best practices
+
+  * Never store decrypted card details.
+  * Only request full card details when absolutely necessary.
+  * Always use the latest encryption libraries to maintain security.
+</Warning>
+
+Follow the steps below to generate a session ID, send an API request, and decrypt the response manually.
+
+## Step 1: Generating the session ID
+
+Use the `generateSessionID` method to generate the `SessionId`. This ensures that only the correct user can decrypt the data. You'll need the [sandbox public RSA key](/docs/resource-sessionid-keys):
+
+### Requirements
+
+* The secret must be a 32-character hexadecimal string with no spaces or dashes.
+* The encryption must use RSA-OAEP padding.
+
+### Example session ID generation
+
+```javascript theme={null}
+async function generateSessionId(pem, secret) {
+  if (!pem) throw new Error("pem is required");
+  if (secret && !/^[0-9A-Fa-f]+$/.test(secret)) {
+    throw new Error("secret must be a hex string");
+  }
+
+  const secretKey = secret ?? window.crypto.randomUUID().replace(/-/g, "");
+  const hbytes = [];
+  for (let i = 0; i < secretKey.length; i += 2) {
+    hbytes.push(parseInt(secretKey.substr(i, 2), 16));
+  }
+  const byteArray = new Uint8Array(hbytes);
+  let hbinary = "";
+  byteArray.forEach((byte) => (hbinary += String.fromCharCode(byte)));
+  const secretKeyBase64 = window.btoa(hbinary);
+
+  // fetch the part of the PEM string between header and footer
+  const pemHeader = "-----BEGIN PUBLIC KEY-----";
+  const pemFooter = "-----END PUBLIC KEY-----";
+  const pemContents = pem.substring(
+    pemHeader.length,
+    pem.length - pemFooter.length - 1,
+  );
+  // base64 decode the string to get the binary data
+  const binaryDerString = window.atob(pemContents);
+  // convert from a binary string to an ArrayBuffer
+  const buf = new ArrayBuffer(binaryDerString.length);
+  const bufView = new Uint8Array(buf);
+  for (let i = 0, strLen = binaryDerString.length; i < strLen; i++) {
+    bufView[i] = binaryDerString.charCodeAt(i);
+  }
+  const binaryDer = buf;
+
+  const rsaPublicKey = await window.crypto.subtle.importKey(
+    "spki",
+    binaryDer,
+    {
+      name: "RSA-OAEP",
+      hash: "SHA-1",
+    },
+    true,
+    ["encrypt"],
+  );
+
+  const encryptedArrayBuffer = await window.crypto.subtle.encrypt(
+    {
+      name: "RSA-OAEP",
+    },
+    rsaPublicKey,
+    new TextEncoder().encode(secretKeyBase64),
+  );
+  let binary = "";
+  const bytes = new Uint8Array(encryptedArrayBuffer);
+  const len = bytes.byteLength;
+  for (let i = 0; i < len; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  const sessionId = window.btoa(binary);
+
+  return {
+    secretKey,
+    sessionId,
+  };
+}
+```
+
+* The `sessionId` is required for making an API request.
+* The `secretKey` will be needed for decryption later.
+
+## Step 2: Sending the API request
+
+Once the `sessionId` is generated, pass it as the `sessionid` header on [create a scoped card](/reference/cards/create-a-scoped-card-for-a-user). The response returns the encrypted PAN and CVC inline.
+
+### Example API request
+
+```curl theme={null}
+curl --request POST \
+     --url https://api-dev.raincards.xyz/v1/issuing/users/userId/cards/scoped \
+     --header 'Api-Key: YOUR_API_KEY' \
+     --header 'sessionid: sessionId' \
+     --header 'content-type: application/json' \
+     --data '{ "amountInUSDCents": 4299 }'
+```
+
+### Example API response
+
+The API returns the card metadata plus the encrypted card number (PAN) and CVC, each with an initialization vector (IV) for decryption.
+
+```json theme={null}
+{
+  "id": "b1a2c3d4-5678-4abc-9def-0123456789ab",
+  "encryptedPan": {
+    "iv": "base64_iv_string",
+    "data": "base64_encrypted_pan"
+  },
+  "encryptedCvc": {
+    "iv": "base64_iv_string",
+    "data": "base64_encrypted_cvc"
+  }
+}
+```
+
+## Step 3: Decrypting the encrypted card data
+
+To decrypt the received encrypted card details, use AES-128-GCM decryption.
+
+### Example card data decryption
+
+```javascript theme={null}
+async function decryptSecret(base64Secret, base64Iv, secretKey) {
+  if (!base64Secret) throw new Error("base64Secret is required");
+  if (!base64Iv) throw new Error("base64Iv is required");
+  if (!secretKey || !/^[0-9A-Fa-f]+$/.test(secretKey)) {
+    throw new Error("secretKey must be a hex string");
+  }
+
+  const secret = Uint8Array.from(window.atob(base64Secret), (c) =>
+    c.charCodeAt(0),
+  );
+  const iv = Uint8Array.from(window.atob(base64Iv), (c) => c.charCodeAt(0));
+  const secretKeyArrayBuffer = Uint8Array.from(
+    secretKey.match(/.{1,2}/g).map((byte) => parseInt(byte, 16)),
+  );
+
+  const cryptoKey = await window.crypto.subtle.importKey(
+    "raw",
+    secretKeyArrayBuffer,
+    { name: "AES-GCM" },
+    false,
+    ["decrypt"],
+  );
+
+  const decrypted = await window.crypto.subtle.decrypt(
+    {
+      name: "AES-GCM",
+      iv: iv,
+    },
+    cryptoKey,
+    secret,
+  );
+
+  return new TextDecoder().decode(decrypted);
+}
+```
+
+### Example final output
+
+```javascript theme={null}
+const decryptedCardNumber = await decryptSecret(data.encryptedPan.data, data.encryptedPan.iv, secretKey);
+const decryptedCVC = await decryptSecret(data.encryptedCvc.data, data.encryptedCvc.iv, secretKey);
+
+console.log("Decrypted Card Number:", decryptedCardNumber);
+console.log("Decrypted CVC:", decryptedCVC);
+```
+
+
+# Payment Routes
+Source: https://rain-sandbox-trial.mintlify.app/docs/payment-routes
+
+Move money between fiat and crypto in sandbox using payment routes and payment accounts.
+
+A **payment route** is a standing instruction that automatically converts funds that arrive at one address into funds at another. You create it once, and every deposit that lands on the route's source side is converted and forwarded to the destination side.
+
+Payment routes give you both directions of the ramp:
+
+| Direction   | Source                      | Destination                 | What it does                                                               |
+| ----------- | --------------------------- | --------------------------- | -------------------------------------------------------------------------- |
+| **Onramp**  | USD fiat rail (ACH or wire) | On-chain address            | Converts incoming USD deposits to stablecoin and sends them on-chain.      |
+| **Offramp** | On-chain address            | USD fiat rail (ACH or wire) | Converts incoming on-chain deposits to USD and pays out to a bank account. |
+
+A **payment account** is a saved fiat payout destination — the bank account details an offramp pays out to. Onramps don't need one, because their destination is an on-chain address. Offramps do: create the payment account first, then reference its `id` as the payment route's destination.
+
+<Info>
+  Everything on this page runs against the Rain sandbox at `https://api-dev.raincards.xyz/v1`. No real funds move, and you don't need to pre-fund anything.
+</Info>
+
+## Before you begin
+
+You need the `userId` and `Api-Key` issued to your team. See [Authenticating with the API](/reference/authenticating-with-the-api) for how to pass the key.
+
+## Create an onramp
+
+An onramp takes fiat in and sends crypto out, so the destination is an on-chain address and no payment account is required.
+
+```bash theme={null}
+curl -X POST https://api-dev.raincards.xyz/v1/payment-routes \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "userId": "11111111-1111-1111-1111-111111111111",
+    "source": {
+      "currency": "usd",
+      "rail": "ach"
+    },
+    "destination": {
+      "currency": "usdc",
+      "rail": "base",
+      "address": {
+        "type": "onchain",
+        "address": "0x1234567890abcdef1234567890abcdef12345678"
+      }
+    }
+  }'
+```
+
+The response includes an `id` — this is the `paymentRouteId` you use everywhere else, including simulation. It also includes a `depositAddress`: the virtual bank account details your user funds to trigger the route.
+
+## Create an offramp
+
+An offramp pays out to fiat, so create the payment account first.
+
+<Steps>
+  <Step title="Create a payment account">
+    Call [create a payment account](/reference/payment-accounts/create-a-payment-account) with the beneficiary and bank details.
+
+    ```bash theme={null}
+    curl -X POST https://api-dev.raincards.xyz/v1/payment-accounts \
+      -H "Api-Key: YOUR_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "type": "externalFiatAccount",
+        "userId": "11111111-1111-1111-1111-111111111111",
+        "nickname": "Test Checking Account",
+        "externalFiatAccount": {
+          "currency": "usd",
+          "rail": "ach",
+          "thirdParty": false,
+          "beneficiaryFirstName": "John",
+          "beneficiaryLastName": "Doe",
+          "beneficiaryType": "individual",
+          "beneficiaryAddress": {
+            "addressLine1": "123 Main St",
+            "city": "New York",
+            "region": "NY",
+            "postalCode": "10001",
+            "countryCode": "US"
+          },
+          "bankName": "Test Bank",
+          "bankAddress": {
+            "addressLine1": "456 Bank Ave",
+            "city": "New York",
+            "region": "NY",
+            "postalCode": "10002",
+            "countryCode": "US"
+          },
+          "accountNumber": "123456789",
+          "routingNumber": "000000000",
+          "bankAccountType": "checking"
+        }
+      }'
+    ```
+
+    Keep the returned `id` — that's your `paymentAccountId`.
+  </Step>
+
+  <Step title="Create the payment route">
+    Point the destination at the payment account you just created.
+
+    ```bash theme={null}
+    curl -X POST https://api-dev.raincards.xyz/v1/payment-routes \
+      -H "Api-Key: YOUR_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "userId": "11111111-1111-1111-1111-111111111111",
+        "source": {
+          "currency": "usdc",
+          "rail": "base"
+        },
+        "destination": {
+          "currency": "usd",
+          "rail": "ach",
+          "address": {
+            "type": "paymentAccount",
+            "id": "PAYMENT_ACCOUNT_ID_FROM_STEP_1"
+          }
+        },
+        "refundAddress": "0x1234567890abcdef1234567890abcdef12345678"
+      }'
+    ```
+
+    The response `depositAddress` is the on-chain address your user sends stablecoin to. Set `refundAddress` so Rain has somewhere to return funds if a payout can't complete.
+  </Step>
+</Steps>
+
+## Trigger a transfer
+
+You don't need a real deposit to exercise a route. Call [simulate a payment route](/reference/simulate/simulate-a-payment-route) with the `paymentRouteId` and an amount, and Rain runs the transfer and fires the same webhooks a real deposit would.
+
+```bash theme={null}
+curl -X POST https://api-dev.raincards.xyz/v1/simulate/payment-routes \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "paymentRouteId": "a7f2c5b1-9e8d-4c3a-bb22-12c0a4d5b8f9",
+    "amount": "100"
+  }'
+```
+
+See [Transfer Transactions](/docs/simulating-transactions/transfer-transactions) for the full request and response reference.
+
+## Watch the transfer land
+
+Simulated transfers create real transaction records. Filter the transactions list by type to find them:
+
+```bash theme={null}
+curl -X GET "https://api-dev.raincards.xyz/v1/issuing/transactions?type=transfer&limit=20" \
+  -H "Api-Key: YOUR_API_KEY"
+```
+
+Then call [get a transaction by its id](/reference/transactions/get-a-transaction-by-its-id) to follow a single transfer as its status moves from `pending` to completed.
+
+## Manage routes and accounts
+
+| Task                       | Endpoint                                                                         |
+| -------------------------- | -------------------------------------------------------------------------------- |
+| List every route           | [Get all payment routes](/reference/payment-routes/get-all-payment-routes)       |
+| Inspect one route          | [Get a payment route](/reference/payment-routes/get-a-payment-route)             |
+| Change fees or metadata    | [Update a payment route](/reference/payment-routes/update-a-payment-route)       |
+| Retire a route             | [Delete a payment route](/reference/payment-routes/delete-a-payment-route)       |
+| List payout accounts       | [Get all payment accounts](/reference/payment-accounts/get-all-payment-accounts) |
+| Inspect one payout account | [Get a payment account](/reference/payment-accounts/get-a-payment-account)       |
+| Remove a payout account    | [Delete a payment account](/reference/payment-accounts/delete-a-payment-account) |
+
+<Warning>
+  `source`, `destination`, and `depositAddress` are fixed once a route exists. To change where funds go, delete the route and create a new one.
+</Warning>
+
+## What's next
+
+<Card title="Simulate a transfer" icon="bolt" href="/docs/simulating-transactions/transfer-transactions">
+  Trigger USD (ACH/wire) transfers against a route and inspect the webhook lifecycle.
+</Card>
+
+<Card title="Payment route API reference" icon="code" href="/reference/payment-routes/create-a-payment-route">
+  Full request and response schemas for every payment route and payment account endpoint.
+</Card>
+
+
+# Quickstart
+Source: https://rain-sandbox-trial.mintlify.app/docs/quickstart
+
+Issue a scoped card, run it through a transaction, and move money across rails — all in the Rain sandbox.
+
+This walkthrough takes you from your API key to a card that has authorized, settled, and refunded a transaction, then to a payment route that converts fiat to stablecoin. Every call goes to the sandbox, so nothing you do here moves real money.
+
+## Before you begin
+
+Your team is provisioned with four values. Keep them handy:
+
+| Value        | Used for                                       |
+| ------------ | ---------------------------------------------- |
+| `Api-Key`    | Authenticating every request                   |
+| `userId`     | The cardholder you issue scoped cards to       |
+| `teamId`     | Scoping list endpoints to your team            |
+| `contractId` | The collateral contract you fund in simulation |
+
+The base URL for every request is `https://api-dev.raincards.xyz/v1`. Pass your key in the `Api-Key` header — see [Authenticating with the API](/reference/authenticating-with-the-api).
+
+<Steps>
+  <Step title="Fund your collateral">
+    Card spending draws against collateral. Simulate a deposit so your card has room to authorize.
+
+    ```bash theme={null}
+    curl -X POST https://api-dev.raincards.xyz/v1/simulate/collateral/fund \
+      -H "Api-Key: YOUR_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "contractId": "YOUR_CONTRACT_ID",
+        "currency": "rusd",
+        "amount": 100000
+      }'
+    ```
+
+    `amount` is in USD cents, so `100000` is \$1,000. See [Collateral Funding](/docs/simulating-transactions/collateral-funding) for the full reference.
+  </Step>
+
+  <Step title="Issue a scoped card">
+    A scoped card is a virtual card capped at the amount you set — a good fit for agent spending. Creating one returns the encrypted PAN and CVC in the same response, so you need a `sessionid` header first.
+
+    Generate the session ID as described in [Using encryption outside of a browser environment](/docs/using-encryption-outside-of-a-browser-environment), then create the card:
+
+    ```bash theme={null}
+    curl -X POST https://api-dev.raincards.xyz/v1/issuing/users/YOUR_USER_ID/cards/scoped \
+      -H "Api-Key: YOUR_API_KEY" \
+      -H "sessionid: YOUR_ENCRYPTED_SESSION_ID" \
+      -H "Content-Type: application/json" \
+      -d '{ "amountInUSDCents": 4299 }'
+    ```
+
+    Keep the returned `id` — that's your `cardId`. Decrypt `encryptedPan` and `encryptedCvc` with your session secret to get the usable card details. See [Scoped Cards](/docs/scoped-cards) for spend caps, MCC allow-lists, and expirations.
+  </Step>
+
+  <Step title="Run a transaction">
+    Simulate an authorization against the card, then settle it.
+
+    ```bash theme={null}
+    # Authorize — returns a transactionId
+    curl -X POST https://api-dev.raincards.xyz/v1/simulate/transactions/authorize \
+      -H "Api-Key: YOUR_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "cardId": "YOUR_CARD_ID",
+        "amount": 2500,
+        "currency": "USD",
+        "merchantName": "Coffee Shop",
+        "merchantCategoryCode": "5814"
+      }'
+
+    # Settle it
+    curl -X POST https://api-dev.raincards.xyz/v1/simulate/transactions/TRANSACTION_ID/settle \
+      -H "Api-Key: YOUR_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{}'
+    ```
+
+    From here you can [reverse](/docs/simulating-transactions/authorization-reversals) an open authorization or [refund](/docs/simulating-transactions/refund) a settled one.
+  </Step>
+
+  <Step title="Read the transaction back">
+    Every simulation creates a real transaction record.
+
+    ```bash theme={null}
+    curl -X GET "https://api-dev.raincards.xyz/v1/issuing/transactions?limit=20" \
+      -H "Api-Key: YOUR_API_KEY"
+    ```
+
+    Or fetch one directly with [get a transaction by its id](/reference/transactions/get-a-transaction-by-its-id).
+  </Step>
+
+  <Step title="Move money across rails">
+    Create a payment route to convert incoming fiat into stablecoin on-chain:
+
+    ```bash theme={null}
+    curl -X POST https://api-dev.raincards.xyz/v1/payment-routes \
+      -H "Api-Key: YOUR_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "userId": "YOUR_USER_ID",
+        "source": { "currency": "usd", "rail": "ach" },
+        "destination": {
+          "currency": "usdc",
+          "rail": "base",
+          "address": {
+            "type": "onchain",
+            "address": "0x1234567890abcdef1234567890abcdef12345678"
+          }
+        }
+      }'
+    ```
+
+    Then trigger a deposit against it without wiring real funds:
+
+    ```bash theme={null}
+    curl -X POST https://api-dev.raincards.xyz/v1/simulate/payment-routes \
+      -H "Api-Key: YOUR_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{ "paymentRouteId": "PAYMENT_ROUTE_ID", "amount": "100" }'
+    ```
+
+    See [Payment Routes](/docs/payment-routes) for offramps, which pay out to a payment account instead of an on-chain address.
+  </Step>
+</Steps>
+
+## What's next
+
+<Card title="Playground" icon="flask" href="/api-playground">
+  Configure these flows in the browser and copy the exact requests for each step.
+</Card>
+
+<Card title="API Reference" icon="code" href="/reference/rain-api">
+  Full schemas for cards, transactions, payment routes, payment accounts, and simulation.
+</Card>
+
+
+#  `SessionId` Public Key (Sandbox)
+Source: https://rain-sandbox-trial.mintlify.app/docs/resource-sessionid-keys
+
+
+
+Rain publishes a public key you use to verify the authenticity of `SessionId` data received from the Rain platform.
+
+<Note>
+  **Note:** Use the key below for the Rain sandbox (`https://api-dev.raincards.xyz/v1`). Using a key from a different environment causes verification errors.
+</Note>
+
+## Sandbox environment
+
+Use the following public key for testing and development within the Rain sandbox environment.
+
+```
+-----BEGIN PUBLIC KEY-----
+MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCAP192809jZyaw62g/eTzJ3P9H
++RmT88sXUYjQ0K8Bx+rJ83f22+9isKx+lo5UuV8tvOlKwvdDS/pVbzpG7D7NO45c
+0zkLOXwDHZkou8fuj8xhDO5Tq3GzcrabNLRLVz3dkx0znfzGOhnY4lkOMIdKxlQb
+LuVM/dGDC9UpulF+UwIDAQAB
+-----END PUBLIC KEY-----
+```
+
+
+# Scoped Cards
+Source: https://rain-sandbox-trial.mintlify.app/docs/scoped-cards
+
+Scoped cards are virtual cards limited by a spending amount you set, designed for AI agents and controlled, purpose-specific spending. Create the card and retrieve its encrypted details in a single request.
+
+<Warning>
+  ### Security best practices
+
+  * Never store decrypted card details.
+  * Only request full card details when absolutely necessary.
+  * Always use the latest encryption libraries to maintain security.
+</Warning>
+
+With a **scoped card**, you create a virtual card limited to the spend you authorize. Set a spending amount when you create it, and the card's lifetime limit is capped at **1.2×** that amount to absorb authorization holds. This makes scoped cards a good fit for AI agents and other automated, purpose-specific spending.
+
+The scoped endpoint creates the card and returns its details in one call. Pass an encrypted `sessionid` when creating the card, and the response returns the encrypted PAN and CVC inline — no second request needed.
+
+## Prerequisites
+
+* **The `userId`** provisioned to your team — the cardholder the card is issued to.
+* **A `sessionid`** — an encrypted session ID that protects the returned card details. See [generating a session ID](/docs/using-encryption-outside-of-a-browser-environment) and use the [sandbox public key](/docs/resource-sessionid-keys).
+
+## Creating a scoped card
+
+<Steps>
+  <Step title="Generate a session ID">
+    Create a 32-character hex secret and RSA-OAEP encrypt it with Rain's [sandbox public key](/docs/resource-sessionid-keys). Keep the secret — you'll need it to decrypt the response. See the full [session ID example](/docs/using-encryption-outside-of-a-browser-environment).
+  </Step>
+
+  <Step title="Create the card">
+    Call [create a scoped card](/reference/cards/create-a-scoped-card-for-a-user) with the amount in USD cents and the encrypted `sessionid` header.
+
+    ```bash theme={null}
+    curl --request POST \
+      --url https://api-dev.raincards.xyz/v1/issuing/users/{userId}/cards/scoped \
+      --header 'Api-Key: <API_KEY>' \
+      --header 'sessionid: <ENCRYPTED_SESSION_ID>' \
+      --header 'content-type: application/json' \
+      --data '{ "amountInUSDCents": 4299 }'
+    ```
+  </Step>
+
+  <Step title="Decrypt the card details">
+    The response returns the card metadata plus the encrypted PAN and CVC. Decrypt `encryptedPan` and `encryptedCvc` with your session secret using AES-128-GCM — see [decrypting card details](/docs/using-encryption-outside-of-a-browser-environment).
+
+    ```json theme={null}
+    {
+      "id": "b1a2c3d4-...",
+      "encryptedPan": { "iv": "base64_iv", "data": "base64_data" },
+      "encryptedCvc": { "iv": "base64_iv", "data": "base64_data" },
+      "last4": "4242",
+      "expirationMonth": 12,
+      "expirationYear": 2028,
+      "status": "active"
+    }
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  Decryption happens client-side, so the card is created even if your decryption step fails. If that happens, use the returned `id` with [get a card by its id](/reference/cards/get-a-card-by-its-id) to confirm the card exists before you retry.
+</Note>
+
+## Setting transaction amount
+
+When you create a scoped card, you must set its spending limit by passing `amountInUSDCents` in the request body.
+
+By default, Rain applies a 1.2x ceiling on top of `amountInUSDCents` to buffer for authorization holds. For example, a request of `4299` cents allows authorizations up to `5158` cents before Rain declines them. This buffer accounts for cases where the final amount exceeds the original request, such as pre-authorization holds or tip adjustments.
+
+```bash theme={null}
+curl --request POST \
+  --url https://api-dev.raincards.xyz/v1/issuing/users/{userId}/cards/scoped \
+  --header 'Api-Key: <API_KEY>' \
+  --header 'sessionid: <ENCRYPTED_SESSION_ID>' \
+  --header 'content-type: application/json' \
+  --data '{ "amountInUSDCents": 4299 }'
+```
+
+Card creation returns a `400` error if `amountInUSDCents`:
+
+* Is omitted. It is a required field.
+* Is not an integer, or is less than `1`.
+
+## Setting an expiration
+
+When you create a scoped card, you can set an optional expiration by passing `expiresAt` in the request body. Provide an absolute timestamp in ISO-8601 format with a UTC offset. For example, `2026-09-01T00:00:00Z` or `2026-09-01T00:00:00+00:00`.
+
+```bash theme={null}
+curl --request POST \
+  --url https://api-dev.raincards.xyz/v1/issuing/users/{userId}/cards/scoped \
+  --header 'Api-Key: <API_KEY>' \
+  --header 'sessionid: <ENCRYPTED_SESSION_ID>' \
+  --header 'content-type: application/json' \
+  --data '{ "amountInUSDCents": 4299, "expiresAt": "2026-09-01T00:00:00Z" }'
+```
+
+Card creation returns a `400` error if `expiresAt`:
+
+* Omits the UTC offset. It must end in `Z` or an offset such as `+00:00`.
+* Is not a valid timestamp, or is in the past.
+* Is more than 365 days in the future.
+
+After a scoped card's `expiresAt` passes, Rain declines new authorizations on that card. Rain judges expiration by when the transaction actually occurred, not when it receives the message, so a delayed or replayed transaction is still evaluated against the moment it took place.
+
+Refunds and other credits back to the card are exempt: Rain never declines money owed back to the cardholder for expiration. If you create a scoped card without an `expiresAt`, it never expires this way and keeps authorizing as usual.
+
+## Restricting merchant categories
+
+When you create a scoped card, you can limit where it spends by passing an optional `allowedMccs` allow-list in the request body. Each entry is a four-digit **merchant category code (MCC)**. For example, `5411` for grocery stores or `5812` for restaurants.
+
+```bash theme={null}
+curl --request POST \
+  --url https://api-dev.raincards.xyz/v1/issuing/users/{userId}/cards/scoped \
+  --header 'Api-Key: <API_KEY>' \
+  --header 'sessionid: <ENCRYPTED_SESSION_ID>' \
+  --header 'content-type: application/json' \
+  --data '{ "amountInUSDCents": 4299, "allowedMccs": ["5411", "5812"] }'
+```
+
+Card creation returns a `400` error if `allowedMccs`:
+
+* Is present but empty. Omit the field entirely to apply no restriction.
+* Contains duplicate codes.
+* Contains a code that is not a recognized four-digit MCC.
+
+Once a scoped card has a non-empty `allowedMccs` list, Rain declines new authorizations at any merchant whose category is not on the list. An empty or omitted list applies no category restriction, so the card authorizes at any merchant.
+
+Refunds and other credits back to the card are exempt: Rain never declines money owed back to the cardholder based on merchant category. If a transaction arrives without a readable merchant category code, Rain approves it rather than declining it.
+
+## Spending and creation limits
+
+<Info>
+  Default limits (configurable during onboarding):
+
+  * Up to **10 active** scoped cards per user.
+  * Up to **10 scoped cards created** per user in a rolling 24-hour window.
+  * Up to **\$5,000 approved spend** across a user's scoped cards in a rolling 24-hour window.
+</Info>
+
+Card creation returns a `400` error if you exceed the active-card or creation-velocity limit. Rain enforces the daily spend limit at authorization time and declines any transaction that would exceed it with the reason `scoped_daily_spend_limit_exceeded`. These thresholds are fixed for the hackathon sandbox.
+
+
+# Authorization Reversals
+Source: https://rain-sandbox-trial.mintlify.app/docs/simulating-transactions/authorization-reversals
+
+Simulate reversing an open authorization, either fully (releasing the entire hold) or partially (reducing the authorized amount).
+
+<Warning>
+  **Beta Feature**
+
+  The Transaction Simulations feature is currently in beta. API endpoints and behavior may change as we continue to refine the product. Simulation endpoints are available in the Rain sandbox environment (`https://api-dev.raincards.xyz/v1`).
+</Warning>
+
+Simulate reversing an open authorization — for example, when a merchant cancels a transaction before settlement or reduces the authorized amount. Reversals release the hold on the cardholder's balance without creating a posted transaction.
+
+Use this to test how your integration handles authorization reversals, including partial reversals where only a portion of the original hold is released.
+
+## Full vs. partial reversal
+
+* **Full reversal** — Omit `newAmount` to release the entire hold. The transaction amount becomes 0.
+* **Partial reversal** — Provide `newAmount` to specify the remaining authorized amount. The difference is released back to the cardholder's available balance.
+
+## Endpoint
+
+```
+POST /v1/simulate/transactions/:transactionId/reverse
+```
+
+## Path parameters
+
+| Parameter       | Type          | Required | Description                                              |
+| --------------- | ------------- | -------- | -------------------------------------------------------- |
+| `transactionId` | string (UUID) | Yes      | The ID of an existing authorized transaction to reverse. |
+
+## Headers
+
+| Header         | Type               | Required | Description                                                      |
+| -------------- | ------------------ | -------- | ---------------------------------------------------------------- |
+| `Api-Key`      | string             | Yes      | Your tenant API key. The tenant scope is resolved from this key. |
+| `Content-Type` | `application/json` | Yes      | —                                                                |
+
+## Body
+
+| Field       | Type    | Required | Description                                                                                                            |
+| ----------- | ------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `newAmount` | integer | No       | The remaining authorized amount in cents after the reversal. Omit for a full reversal. Must be a non-negative integer. |
+
+```json title="Full reversal (release entire hold)" theme={null}
+{}
+```
+
+```json title="Partial reversal (reduce authorized amount to $4.00)" theme={null}
+{
+  "newAmount": 400
+}
+```
+
+## Response
+
+A successful response returns the transaction ID and status.
+
+```json title="200 OK" theme={null}
+{
+  "transactionId": "f3a1c92e-1b3d-4d1e-bb22-12c0a4d5b8f9",
+  "status": "authorized"
+}
+```
+
+| Field           | Type          | Description                           |
+| --------------- | ------------- | ------------------------------------- |
+| `transactionId` | string (UUID) | The transaction ID.                   |
+| `status`        | string        | The transaction status: `authorized`. |
+
+## Errors
+
+| Status                      | When                                                                                                                                                                          |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400 Bad Request`           | Invalid body (negative `newAmount`), transaction is already settled, transaction is already closed, no card associated with the transaction, or the card has no processor ID. |
+| `404 Not Found`             | Simulation access is not enabled for your tenant, or the transaction does not exist.                                                                                          |
+| `500 Internal Server Error` | Unhandled error during simulation.                                                                                                                                            |
+
+## Behavior notes
+
+* **Transaction must be an open authorization.** You can only reverse authorizations that have not yet settled or closed.
+* **Reversals release holds, not funds.** Unlike refunds, reversals do not move posted funds — they release authorization holds.
+* **Triggers webhooks.** The reversal fires the same webhooks as a real authorization reversal.
+
+## Example
+
+```bash title="Full reversal" theme={null}
+curl -X POST https://api-dev.raincards.xyz/v1/simulate/transactions/f3a1c92e-1b3d-4d1e-bb22-12c0a4d5b8f9/reverse \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+```bash title="Partial reversal" theme={null}
+curl -X POST https://api-dev.raincards.xyz/v1/simulate/transactions/f3a1c92e-1b3d-4d1e-bb22-12c0a4d5b8f9/reverse \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "newAmount": 400
+  }'
+```
+
+
+# Card Authorizations
+Source: https://rain-sandbox-trial.mintlify.app/docs/simulating-transactions/card-authorizations
+
+Simulate card authorization flows, including decline scenarios.
+
+<Warning>
+  **Beta Feature**
+
+  The Transaction Simulations feature is currently in beta. API endpoints and behavior may change as we continue to refine the product. Simulation endpoints are available in the Rain sandbox environment (`https://api-dev.raincards.xyz/v1`).
+</Warning>
+
+Trigger a card authorization exactly as if a merchant had initiated it. Use this in sandbox to test authorization flows, webhook handling, and decline scenarios end-to-end.
+
+To test how your integration handles declines, specify a decline reason in your request.
+
+## Endpoint
+
+```
+POST /v1/simulate/transactions/authorize
+```
+
+<Info>
+  The card must be **active** and belong to your tenant. Cards in `locked`, `canceled`, or `unactivated` status cannot be used for simulation.
+</Info>
+
+## Headers
+
+| Header         | Type               | Required | Description                                                      |
+| -------------- | ------------------ | -------- | ---------------------------------------------------------------- |
+| `Api-Key`      | string             | Yes      | Your tenant API key. The tenant scope is resolved from this key. |
+| `Content-Type` | `application/json` | Yes      | —                                                                |
+
+## Body
+
+| Field                  | Type          | Required | Description                                                                        |
+| ---------------------- | ------------- | -------- | ---------------------------------------------------------------------------------- |
+| `cardId`               | string (UUID) | Yes      | The Rain card ID to authorize against. Must belong to the calling tenant.          |
+| `amount`               | integer       | Yes      | The transaction amount in USD cents. Must be a positive integer.                   |
+| `currency`             | string        | Yes      | The merchant currency code. Only `"USD"` is supported.                             |
+| `merchantName`         | string        | Yes      | The merchant name.                                                                 |
+| `merchantCategoryCode` | string        | Yes      | The merchant category code (MCC). For example, `"5814"` for fast food restaurants. |
+| `declineReason`        | string        | No       | Simulate a declined authorization. See [Decline reasons](#decline-reasons) below.  |
+
+```json title="Example request" theme={null}
+{
+  "cardId": "a7f2c5b1-9e8d-4c3a-bb22-12c0a4d5b8f9",
+  "amount": 5000,
+  "currency": "USD",
+  "merchantName": "Coffee Shop",
+  "merchantCategoryCode": "5814"
+}
+```
+
+## Response
+
+A successful response returns the transaction ID and status.
+
+```json title="200 OK — Approved" theme={null}
+{
+  "transactionId": "f3a1c92e-1b3d-4d1e-bb22-12c0a4d5b8f9",
+  "status": "authorized"
+}
+```
+
+```json title="200 OK — Declined" theme={null}
+{
+  "transactionId": "f3a1c92e-1b3d-4d1e-bb22-12c0a4d5b8f9",
+  "status": "declined",
+  "declinedReason": "account_credit_limit_exceeded"
+}
+```
+
+| Field            | Type          | Description                                                      |
+| ---------------- | ------------- | ---------------------------------------------------------------- |
+| `transactionId`  | string (UUID) | The transaction ID.                                              |
+| `status`         | string        | The transaction status: `authorized` or `declined`.              |
+| `declinedReason` | string        | Present when `status` is `declined`. The reason for the decline. |
+
+<Info>
+  The transaction triggers the same webhooks as a real authorization:
+
+  * `transaction.requested` — Sent when the authorization request arrives.
+  * `transaction.created` — Sent when the authorization is approved.
+
+  Simulated authorizations fire the same `transaction` webhooks as real ones, so your handler needs no special casing.
+</Info>
+
+## Decline reasons
+
+Use the `declineReason` field to simulate declined authorizations:
+
+| Value                           | Description                                                                      |
+| ------------------------------- | -------------------------------------------------------------------------------- |
+| `account_credit_limit_exceeded` | The cardholder does not have sufficient available balance or credit limit.       |
+| `card_locked`                   | The card is locked and cannot be used for transactions.                          |
+| `card_canceled`                 | The card has been canceled.                                                      |
+| `card_not_activated`            | The card has not been activated.                                                 |
+| `blocked_mcc`                   | The transaction is declined because the merchant category is blocked.            |
+| `blocked_merchant`              | The transaction is declined because the specific merchant is blocked.            |
+| `balance_inquiry_not_permitted` | Balance inquiry is not permitted for this card.                                  |
+| `expiry_mismatch`               | The card's expiration date does not match the value provided in the transaction. |
+| `cvv_mismatch`                  | The card's CVV does not match the value provided in the transaction.             |
+| `invalid_pin`                   | The PIN entered for the transaction is incorrect.                                |
+| `restricted_country`            | The transaction is declined because it originated from a restricted country.     |
+
+```json title="Example declined authorization" theme={null}
+{
+  "cardId": "a7f2c5b1-9e8d-4c3a-bb22-12c0a4d5b8f9",
+  "amount": 5000,
+  "currency": "USD",
+  "merchantName": "Online Casino",
+  "merchantCategoryCode": "7995",
+  "declineReason": "blocked_mcc"
+}
+```
+
+## Errors
+
+| Status                      | When                                                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `400 Bad Request`           | Invalid body — missing required fields, invalid `cardId` format, or invalid `declineReason` value.   |
+| `404 Not Found`             | Simulation access is not enabled for your tenant, or the card does not exist.                        |
+| `500 Internal Server Error` | Card validation failed (card not active, no processor card ID) or unhandled error during simulation. |
+
+## Behavior notes
+
+* **No real funds move.** Simulations are fully mocked — the processor interaction is simulated internally.
+* **The transaction record is real.** The simulation creates a real transaction record, queryable via the transactions API, that fires the same webhooks as a real authorization.
+* **Network is always VISA.** Simulated authorizations use the VISA network regardless of the actual card network.
+
+## Example
+
+```bash theme={null}
+curl -X POST https://api-dev.raincards.xyz/v1/simulate/transactions/authorize \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "cardId": "a7f2c5b1-9e8d-4c3a-bb22-12c0a4d5b8f9",
+    "amount": 5000,
+    "currency": "USD",
+    "merchantName": "Coffee Shop",
+    "merchantCategoryCode": "5814"
+  }'
+```
+
+
+# Collateral Funding
+Source: https://rain-sandbox-trial.mintlify.app/docs/simulating-transactions/collateral-funding
+
+Simulate collateral deposits to test your collateral webhook handling.
+
+<Warning>
+  **Beta Feature**
+
+  The Transaction Simulations feature is currently in beta. API endpoints and behavior may change as we continue to refine the product. Simulation endpoints are available in the Rain sandbox environment (`https://api-dev.raincards.xyz/v1`).
+</Warning>
+
+Trigger a collateral deposit to a smart contract, exactly as if a real on-chain transfer had occurred. Use this to test your collateral webhook handling and balance updates without executing actual blockchain transactions.
+
+## Endpoint
+
+```
+POST /v1/simulate/collateral/fund
+```
+
+<Info>
+  This endpoint simulates adding rUSD collateral to a smart contract. The simulation mints rUSD to the contract's on-chain proxy address in the sandbox environment, which triggers the existing collateral-add pipeline and fires `transaction.collateral.created` webhooks.
+</Info>
+
+## Supported chains
+
+Collateral simulation runs against the sandbox environment. The following testnet chains are supported:
+
+* Ethereum Sepolia
+* Avalanche Fuji
+* Solana Devnet
+* Polygon Amoy
+* Base Sepolia
+
+## Headers
+
+| Header         | Type               | Required | Description                                                      |
+| -------------- | ------------------ | -------- | ---------------------------------------------------------------- |
+| `Api-Key`      | string             | Yes      | Your tenant API key. The tenant scope is resolved from this key. |
+| `Content-Type` | `application/json` | Yes      | —                                                                |
+
+## Body
+
+| Field        | Type          | Required | Description                                                                                                      |
+| ------------ | ------------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
+| `contractId` | string (UUID) | Yes      | The collateral contract ID to fund. Must belong to your tenant or be an operator-owned contract for your tenant. |
+| `currency`   | string        | Yes      | The currency to simulate. Currently only `"rusd"` is supported.                                                  |
+| `amount`     | integer       | Yes      | The amount in cents (USD minor units). For example, `10000` represents \$100.00. Must be zero or greater.        |
+
+```json title="Example request" theme={null}
+{
+  "contractId": "b8c3d4e5-6f7a-4b2c-9d1e-3f4a5b6c7d8e",
+  "currency": "rusd",
+  "amount": 10000
+}
+```
+
+## Response
+
+A successful response returns a transaction ID for tracking purposes.
+
+```json title="200 OK" theme={null}
+{
+  "transactionId": "f3a1c92e-1b3d-4d1e-bb22-12c0a4d5b8f9"
+}
+```
+
+| Field           | Type          | Description                                                                                                                                                                       |
+| --------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `transactionId` | string (UUID) | A correlation ID for the simulation request. The actual `CollateralAdd` transaction is created downstream when the blockchain listener processes the simulated on-chain transfer. |
+
+<Info>
+  After calling this endpoint, the simulation mints rUSD to the contract's proxy address. The blockchain listener detects this transfer and runs the standard collateral-add pipeline, which:
+
+  * Creates a `CollateralAdd` transaction record
+  * Updates the team balance
+  * Fires the `transaction.collateral.created` webhook
+
+  The payload matches a real collateral deposit, so your handler needs no special casing.
+</Info>
+
+## Errors
+
+| Status                      | When                                                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `400 Bad Request`           | Invalid body — missing required fields, unsupported currency, or negative amount.                          |
+| `404 Not Found`             | Simulation access is not enabled for your tenant, or the contract does not exist or belong to your tenant. |
+| `422 Unprocessable Entity`  | The contract's chain is not supported, or rUSD is not available on the contract's chain.                   |
+| `500 Internal Server Error` | Unhandled error during simulation.                                                                         |
+
+## Behavior notes
+
+* **Sandbox only.** Call this endpoint against the sandbox host `https://api-dev.raincards.xyz/v1`.
+* **Real collateral record.** The simulation creates a real collateral transaction that is queryable via the standard transactions API and fires the same webhooks as a real deposit.
+* **Immediate settlement.** In the sandbox environment, simulated transfers settle immediately without requiring actual funds.
+
+## Example
+
+```bash theme={null}
+curl -X POST https://api-dev.raincards.xyz/v1/simulate/collateral/fund \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "contractId": "b8c3d4e5-6f7a-4b2c-9d1e-3f4a5b6c7d8e",
+    "currency": "rusd",
+    "amount": 10000
+  }'
+```
+
+
+# Simulating Transactions
+Source: https://rain-sandbox-trial.mintlify.app/docs/simulating-transactions/overview
+
+Test card flows, collateral deposits, and payment routes in sandbox without real funds.
+
+Transaction simulation lets you test your integration against Rain's APIs without processing real transactions. Simulations create real transaction records, trigger webhooks, and update balances — all without moving actual funds.
+
+Use simulation to:
+
+* Verify webhook handling for each transaction type
+* Test decline scenarios and error handling
+* Exercise a flow repeatedly while you build
+
+<Info>
+  Simulation endpoints are available in the Rain sandbox at `https://api-dev.raincards.xyz/v1`.
+</Info>
+
+## Available simulations
+
+### Card transaction lifecycle
+
+| Simulation                                                                       | Description                                               |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| [Card authorizations](/docs/simulating-transactions/card-authorizations)         | Create a new authorization, including decline scenarios   |
+| [Authorization reversals](/docs/simulating-transactions/authorization-reversals) | Release all or part of an authorization hold              |
+| [Settlement](/docs/simulating-transactions/settlement)                           | Capture an open authorization to complete the transaction |
+| [Refund](/docs/simulating-transactions/refund)                                   | Credit funds back to the cardholder after settlement      |
+
+### Collateral and transfers
+
+| Simulation                                                                   | Description                                    |
+| ---------------------------------------------------------------------------- | ---------------------------------------------- |
+| [Collateral funding](/docs/simulating-transactions/collateral-funding)       | Deposit collateral to a smart contract         |
+| [Transfer transactions](/docs/simulating-transactions/transfer-transactions) | Trigger USD (ACH/wire) payment route transfers |
+
+## Getting started
+
+1. **Fund your collateral.** Card spending draws against collateral, so start with a [collateral funding](/docs/simulating-transactions/collateral-funding) simulation using the `contractId` provisioned to your team.
+
+2. **Create a card.** You need at least one active card to simulate card transactions. Use [create a scoped card](/reference/cards/create-a-scoped-card-for-a-user) to issue one.
+
+3. **Simulate a transaction.** Start with a [card authorization](/docs/simulating-transactions/card-authorizations) to see the full flow.
+
+4. **Read the result back.** Every simulation creates a real record — find it with [get all transactions](/reference/transactions/get-all-transactions).
+
+## Common patterns
+
+### Testing the full authorization lifecycle
+
+```bash theme={null}
+# 1. Create an authorization
+curl -X POST https://api-dev.raincards.xyz/v1/simulate/transactions/authorize \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "cardId": "YOUR_CARD_ID",
+    "amount": 5000,
+    "currency": "USD",
+    "merchantName": "Test Merchant",
+    "merchantCategoryCode": "5411"
+  }'
+
+# 2. Settle the authorization (use transactionId from step 1)
+curl -X POST https://api-dev.raincards.xyz/v1/simulate/transactions/TRANSACTION_ID/settle \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+
+# 3. Refund the settled transaction
+curl -X POST https://api-dev.raincards.xyz/v1/simulate/transactions/TRANSACTION_ID/refund \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+### Testing decline scenarios
+
+Use the `declineReason` parameter to simulate declined authorizations:
+
+```bash theme={null}
+curl -X POST https://api-dev.raincards.xyz/v1/simulate/transactions/authorize \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "cardId": "YOUR_CARD_ID",
+    "amount": 5000,
+    "currency": "USD",
+    "merchantName": "Test Merchant",
+    "merchantCategoryCode": "5411",
+    "declineReason": "account_credit_limit_exceeded"
+  }'
+```
+
+See [Card authorizations](/docs/simulating-transactions/card-authorizations#decline-reasons) for the full list of supported decline reasons.
+
+
+# Refund
+Source: https://rain-sandbox-trial.mintlify.app/docs/simulating-transactions/refund
+
+Simulate refunding a settled transaction to test merchant refund flows.
+
+<Warning>
+  **Beta Feature**
+
+  The Transaction Simulations feature is currently in beta. API endpoints and behavior may change as we continue to refine the product. Simulation endpoints are available in the Rain sandbox environment (`https://api-dev.raincards.xyz/v1`).
+</Warning>
+
+Simulate refunding a settled transaction — for example, when a merchant issues a refund after the original purchase was captured. This creates a credit back to the cardholder.
+
+Use this to test how your integration handles refunds, including the `transaction.spend.completed` webhook with a refund completion reason.
+
+## Endpoint
+
+```
+POST /v1/simulate/transactions/:transactionId/refund
+```
+
+## Path parameters
+
+| Parameter       | Type          | Required | Description                                          |
+| --------------- | ------------- | -------- | ---------------------------------------------------- |
+| `transactionId` | string (UUID) | Yes      | The ID of an existing settled transaction to refund. |
+
+## Headers
+
+| Header         | Type               | Required | Description                                                      |
+| -------------- | ------------------ | -------- | ---------------------------------------------------------------- |
+| `Api-Key`      | string             | Yes      | Your tenant API key. The tenant scope is resolved from this key. |
+| `Content-Type` | `application/json` | Yes      | —                                                                |
+
+## Body
+
+| Field    | Type    | Required | Description                                                                                     |
+| -------- | ------- | -------- | ----------------------------------------------------------------------------------------------- |
+| `amount` | integer | No       | The refund amount in cents (merchant currency). If omitted, refunds the full settlement amount. |
+
+```json title="Example request" theme={null}
+{
+  "amount": 2500
+}
+```
+
+## Response
+
+A successful response returns the transaction ID and settled status with a refund completion reason.
+
+```json title="200 OK" theme={null}
+{
+  "transactionId": "f3a1c92e-1b3d-4d1e-bb22-12c0a4d5b8f9",
+  "status": "settled",
+  "completionReason": "REFUND"
+}
+```
+
+| Field              | Type          | Description                        |
+| ------------------ | ------------- | ---------------------------------- |
+| `transactionId`    | string (UUID) | The transaction ID.                |
+| `status`           | string        | The transaction status: `settled`. |
+| `completionReason` | string        | The completion type: `REFUND`.     |
+
+## Errors
+
+| Status                      | When                                                                                                      |
+| --------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `400 Bad Request`           | Transaction is not yet settled, no card associated with the transaction, or the card has no processor ID. |
+| `404 Not Found`             | Simulation access is not enabled for your tenant, or the transaction does not exist.                      |
+| `500 Internal Server Error` | Invalid currency or unhandled error during simulation.                                                    |
+
+## Behavior notes
+
+* **Transaction must be settled.** You can only refund transactions that have already been settled.
+* **FX conversion applies.** The refund amount is converted using the transaction's original merchant and billing currencies.
+* **Triggers webhooks.** The refund fires the same webhooks as a real refund, including `transaction.spend.completed` with `completionReason: "REFUND"`.
+
+## Example
+
+```bash theme={null}
+curl -X POST https://api-dev.raincards.xyz/v1/simulate/transactions/f3a1c92e-1b3d-4d1e-bb22-12c0a4d5b8f9/refund \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "amount": 2500
+  }'
+```
+
+
+# Settlement
+Source: https://rain-sandbox-trial.mintlify.app/docs/simulating-transactions/settlement
+
+Simulate settling an open authorization to test merchant fund capture flows.
+
+<Warning>
+  **Beta Feature**
+
+  The Transaction Simulations feature is currently in beta. API endpoints and behavior may change as we continue to refine the product. Simulation endpoints are available in the Rain sandbox environment (`https://api-dev.raincards.xyz/v1`).
+</Warning>
+
+Simulate settling an open authorization — for example, when a merchant captures funds after the customer has left. This converts the authorization hold into a posted transaction.
+
+Use this to test how your integration handles the transition from authorization to settlement, including the `transaction.spend.completed` webhook.
+
+## Endpoint
+
+```
+POST /v1/simulate/transactions/:transactionId/settle
+```
+
+## Path parameters
+
+| Parameter       | Type          | Required | Description                                             |
+| --------------- | ------------- | -------- | ------------------------------------------------------- |
+| `transactionId` | string (UUID) | Yes      | The ID of an existing authorized transaction to settle. |
+
+## Headers
+
+| Header         | Type               | Required | Description                                                      |
+| -------------- | ------------------ | -------- | ---------------------------------------------------------------- |
+| `Api-Key`      | string             | Yes      | Your tenant API key. The tenant scope is resolved from this key. |
+| `Content-Type` | `application/json` | Yes      | —                                                                |
+
+## Body
+
+| Field    | Type    | Required | Description                                                                                                    |
+| -------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------- |
+| `amount` | integer | No       | The settlement amount in cents (merchant currency). If omitted, settles for the original authorization amount. |
+
+```json title="Example request" theme={null}
+{
+  "amount": 5000
+}
+```
+
+## Response
+
+A successful response returns the transaction ID and settled status.
+
+```json title="200 OK" theme={null}
+{
+  "transactionId": "f3a1c92e-1b3d-4d1e-bb22-12c0a4d5b8f9",
+  "status": "settled",
+  "completionReason": "SETTLEMENT"
+}
+```
+
+| Field              | Type          | Description                        |
+| ------------------ | ------------- | ---------------------------------- |
+| `transactionId`    | string (UUID) | The transaction ID.                |
+| `status`           | string        | The transaction status: `settled`. |
+| `completionReason` | string        | The completion type: `SETTLEMENT`. |
+
+## Errors
+
+| Status                      | When                                                                                                                                     |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `400 Bad Request`           | Transaction is already settled, transaction is already closed, no card associated with the transaction, or the card has no processor ID. |
+| `404 Not Found`             | Simulation access is not enabled for your tenant, or the transaction does not exist.                                                     |
+| `500 Internal Server Error` | Invalid currency or unhandled error during simulation.                                                                                   |
+
+## Behavior notes
+
+* **Transaction must be an open authorization.** You can only settle authorizations that have not yet settled or closed.
+* **FX conversion applies.** The settlement amount is converted using the transaction's original merchant and billing currencies.
+* **Triggers webhooks.** The settlement fires the same webhooks as a real settlement, including `transaction.spend.completed`.
+
+## Example
+
+```bash theme={null}
+curl -X POST https://api-dev.raincards.xyz/v1/simulate/transactions/f3a1c92e-1b3d-4d1e-bb22-12c0a4d5b8f9/settle \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "amount": 5000
+  }'
+```
+
+
+# Transfer Transactions
+Source: https://rain-sandbox-trial.mintlify.app/docs/simulating-transactions/transfer-transactions
+
+Simulate USD (ACH/wire) payment route transfers end-to-end.
+
+<Warning>
+  **Beta Feature**
+
+  The Transaction Simulations feature is currently in beta. API endpoints and behavior may change as we continue to refine the product. Simulation endpoints are available in the Rain sandbox environment (`https://api-dev.raincards.xyz/v1`).
+</Warning>
+
+Trigger a `transfer` transaction against a configured payment route, exactly as if a real deposit had triggered it. Use this to test the transfer and webhook lifecycle end-to-end.
+
+## Prerequisites
+
+Before you can simulate a payment route, you must create a payment route in the sandbox environment. The payment route creation endpoint is separate from the simulation endpoint.
+
+**For onramps** (fiat → crypto), create a payment route:
+
+```bash theme={null}
+curl -X POST https://api-dev.raincards.xyz/v1/payment-routes \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "userId": "11111111-1111-1111-1111-111111111111",
+    "source": {
+      "currency": "usd",
+      "rail": "ach"
+    },
+    "destination": {
+      "currency": "usdc",
+      "rail": "base",
+      "address": {
+        "type": "onchain",
+        "address": "0x1234567890abcdef1234567890abcdef12345678"
+      }
+    }
+  }'
+```
+
+**For offramps** (crypto → fiat), first create a payment account, then create a payment route:
+
+```bash theme={null}
+# Step 1: Create a payment account
+curl -X POST https://api-dev.raincards.xyz/v1/payment-accounts \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "externalFiatAccount",
+    "userId": "11111111-1111-1111-1111-111111111111",
+    "nickname": "Test Checking Account",
+    "externalFiatAccount": {
+      "currency": "usd",
+      "rail": "ach",
+      "thirdParty": false,
+      "beneficiaryFirstName": "John",
+      "beneficiaryLastName": "Doe",
+      "beneficiaryType": "individual",
+      "beneficiaryAddress": {
+        "addressLine1": "123 Main St",
+        "city": "New York",
+        "region": "NY",
+        "postalCode": "10001",
+        "countryCode": "US"
+      },
+      "bankName": "Test Bank",
+      "bankAddress": {
+        "addressLine1": "456 Bank Ave",
+        "city": "New York",
+        "region": "NY",
+        "postalCode": "10002",
+        "countryCode": "US"
+      },
+      "accountNumber": "123456789",
+      "routingNumber": "000000000",
+      "bankAccountType": "checking"
+    }
+  }'
+
+# Step 2: Create the offramp payment route (use the payment account ID from step 1)
+curl -X POST https://api-dev.raincards.xyz/v1/payment-routes \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "userId": "11111111-1111-1111-1111-111111111111",
+    "source": {
+      "currency": "usdc",
+      "rail": "base"
+    },
+    "destination": {
+      "currency": "usd",
+      "rail": "ach",
+      "address": {
+        "type": "paymentAccount",
+        "id": "PAYMENT_ACCOUNT_ID_FROM_STEP_1"
+      }
+    },
+    "refundAddress": "0x1234567890abcdef1234567890abcdef12345678"
+  }'
+```
+
+The response includes the `id` field — this is your `paymentRouteId` to use in simulation requests.
+
+See [Payment Routes](/docs/payment-routes) for complete details on creating onramp and offramp routes.
+
+## Endpoint
+
+```
+POST /v1/simulate/payment-routes
+```
+
+<Info>
+  Works for USD payment routes in both directions — onramps (ACH/wire → crypto) and offramps (crypto → ACH/wire).
+</Info>
+
+## Supported chains
+
+Payment routes can only be created on the following testnet chains in the sandbox environment:
+
+* Ethereum Sepolia
+* Avalanche Fuji
+* Solana Devnet
+* Polygon Amoy
+* Base Sepolia
+
+Once you have a payment route on a supported chain, you can simulate transfers against it.
+
+## Minimum amount
+
+Onramp and offramp simulations require a minimum amount of \$2.
+
+## Headers
+
+| Header            | Type                | Required | Description                                                                                                                                  |
+| ----------------- | ------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Api-Key`         | string              | Yes      | Your tenant API key. The tenant scope is resolved from this key.                                                                             |
+| `Content-Type`    | `application/json`  | Yes      | —                                                                                                                                            |
+| `Idempotency-Key` | string (1–64 chars) | No       | Optional idempotency/correlation key. If you omit it, the server generates a fresh UUID per request, so each call produces a new simulation. |
+
+## Body
+
+| Field            | Type             | Required | Description                                                                                                                                                    |
+| ---------------- | ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `paymentRouteId` | string (UUID)    | Yes      | The Rain payment route ID to simulate. Must belong to the calling tenant.                                                                                      |
+| `amount`         | string (decimal) | Yes      | The source amount to simulate, as a positive decimal string in major units (for example, `"100"` for $100.00 or `"1500.50"`). Pattern: `^[0-9]+(\.[0-9]+)?$\`. |
+
+```json title="Example request" theme={null}
+{
+  "paymentRouteId": "a7f2c5b1-9e8d-4c3a-bb22-12c0a4d5b8f9",
+  "amount": "100"
+}
+```
+
+## Response
+
+Payment route simulations return HTTP 202 to indicate the request was accepted and the simulation is processing asynchronously:
+
+```json title="202 Accepted — USD onramp" theme={null}
+{
+  "simulationId": "dep_7f3a9b2c4e1d",
+  "flow": "usd_onramp",
+  "status": "accepted",
+  "provider": {
+    "accountProviderDepositId": "dep_7f3a9b2c4e1d"
+  }
+}
+```
+
+```json title="202 Accepted — USD offramp" theme={null}
+{
+  "simulationId": "mnt_8e2b5d6f9a3c",
+  "flow": "usd_offramp",
+  "status": "accepted",
+  "provider": {
+    "minterDepositId": "mnt_8e2b5d6f9a3c"
+  }
+}
+```
+
+| Field                               | Type   | Description                                                                                                                                |
+| ----------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `simulationId`                      | string | Identifier for tracking the simulation. For onramps, this is the account provider deposit ID. For offramps, this is the minter deposit ID. |
+| `flow`                              | string | The simulation flow type: `usd_onramp` or `usd_offramp`.                                                                                   |
+| `status`                            | string | Always `accepted` for successful submissions.                                                                                              |
+| `provider`                          | object | Provider-specific identifiers for the simulated deposits.                                                                                  |
+| `provider.accountProviderDepositId` | string | The account provider's deposit identifier. Present only for onramp flows.                                                                  |
+| `provider.minterDepositId`          | string | The minter's deposit identifier. Present only for offramp flows.                                                                           |
+
+<Info>
+  Simulations trigger real webhook callbacks asynchronously. The transfer starts in `pending` and progresses just like one triggered by a real deposit, and your webhook URL receives the same `transactionTransfer` webhooks:
+
+  * action `created` — sent when the transfer is initiated.
+  * action `updated` — sent on intermediate status changes (for example, `awaiting_transfer` → `processing`).
+  * action `completed` — sent when the transfer settles.
+
+  The payloads match those of a real transfer, so your handler needs no special casing.
+</Info>
+
+Call [get a transaction by its id](/reference/transactions/get-a-transaction-by-its-id) to fetch full details and the current status of the resulting transfer.
+
+## Errors
+
+| Status                      | When                                                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `400 Bad Request`           | Invalid body — missing required fields or malformed `amount`.                                              |
+| `404 Not Found`             | The `paymentRouteId` doesn't exist or doesn't belong to your tenant.                                       |
+| `422 Unprocessable Entity`  | The payment route exists but is not eligible for simulation (for example, missing required configuration). |
+| `500 Internal Server Error` | Unhandled error during simulation.                                                                         |
+
+## Behavior notes
+
+* **No real funds move.** Simulations are fully mocked end-to-end — you don't need to pre-fund anything.
+* **Simulations process asynchronously.** The 202 response indicates the simulation request was accepted. Webhooks fire as the underlying providers process the simulated deposits.
+* **Records are real.** The resulting transfer is queryable via the transactions API and fires webhooks as it progresses.
+
+## Example
+
+```bash theme={null}
+curl -X POST https://api-dev.raincards.xyz/v1/simulate/payment-routes \
+  -H "Api-Key: YOUR_API_KEY" \
+  -H "Idempotency-Key: unique-request-id-12345" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "paymentRouteId": "a7f2c5b1-9e8d-4c3a-bb22-12c0a4d5b8f9",
+    "amount": "100"
+  }'
+```
+
+
+# Using Encryption Outside of a Browser Environment
+Source: https://rain-sandbox-trial.mintlify.app/docs/using-encryption-outside-of-a-browser-environment
+
+Generate a session ID and decrypt scoped card details in Node.js, without relying on browser crypto APIs.
+
+<Warning>
+  ### Security best practices
+
+  * Never store decrypted card details.
+  * Only request full card details when absolutely necessary.
+  * Always use the latest encryption libraries to maintain security.
+</Warning>
+
+## Step 1: Generating the session ID
+
+Use the `generateSessionID` method to generate the `SessionId`. This ensures that only the correct user can decrypt the data. You'll need the [sandbox public RSA key](/docs/resource-sessionid-keys):
+
+### Requirements
+
+* The secret must be a 32-character hexadecimal string with no spaces or dashes.
+* Encryption must use RSA-OAEP padding with the provided public key.
+
+### Example session ID generation
+
+<CodeGroup>
+  ```bash bash theme={null}
+  import crypto from "crypto";
+
+  async function generateSessionId(pem, secret) {
+    if (!pem) throw new Error("pem is required");
+    if (secret && !/^[0-9A-Fa-f]+$/.test(secret)) {
+      throw new Error("secret must be a hex string");
+    }
+
+    const secretKey = secret ?? crypto.randomUUID().replace(/-/g, "");
+    const secretKeyBase64 = Buffer.from(secretKey, "hex").toString("base64");
+    const secretKeyBase64Buffer = Buffer.from(secretKeyBase64, "utf-8");
+    const secretKeyBase64BufferEncrypted = crypto.publicEncrypt(
+      {
+        key: pem,
+        padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
+        oaepHash: 'sha1'
+      },
+      secretKeyBase64Buffer,
+    );
+
+    return {
+      secretKey,
+      sessionId: secretKeyBase64BufferEncrypted.toString("base64"),
+    };
+  }
+  ```
+</CodeGroup>
+
+* The `sessionId` is required to make an API request.
+* The `secretKey` will be needed for decryption later.
+
+## Step 2: Sending the API request
+
+Once the `sessionId` is generated, you can send a request to retrieve encrypted card details.
+
+### Requesting encrypted card details
+
+Pass the `sessionId` as the `sessionid` header on [create a scoped card](/reference/cards/create-a-scoped-card-for-a-user). The response returns the encrypted PAN and CVC inline.
+
+### Example API request
+
+<CodeGroup>
+  ```bash bash theme={null}
+  curl --request POST \
+       --url https://api-dev.raincards.xyz/v1/issuing/users/userId/cards/scoped \
+       --header 'Api-Key: YOUR_API_KEY' \
+       --header 'sessionid: sessionId' \
+       --header 'content-type: application/json' \
+       --data '{ "amountInUSDCents": 4299 }'
+  ```
+</CodeGroup>
+
+### Example API response
+
+<CodeGroup>
+  ```bash bash theme={null}
+  {
+    "id": "b1a2c3d4-5678-4abc-9def-0123456789ab",
+    "encryptedPan": {
+      "iv": "base64_iv_string",
+      "data": "base64_encrypted_pan"
+    },
+    "encryptedCvc": {
+      "iv": "base64_iv_string",
+      "data": "base64_encrypted_cvc"
+    },
+    "last4": "4242",
+    "expirationMonth": 12,
+    "expirationYear": 2028,
+    "status": "active"
+  }
+  ```
+</CodeGroup>
+
+## Step 3: Decrypting the encrypted card data
+
+To decrypt the received encrypted card details, use AES-128-GCM decryption.
+
+### Example card data decryption
+
+<CodeGroup>
+  ```bash bash theme={null}
+  import crypto from "crypto";
+
+  async function decryptSecret(base64Secret, base64Iv, secretKey) {
+    if (!base64Secret) throw new Error("base64Secret is required");
+    if (!base64Iv) throw new Error("base64Iv is required");
+    if (!secretKey || !/^[0-9A-Fa-f]+$/.test(secretKey)) {
+      throw new Error("secretKey must be a hex string");
+    }
+
+    const secret = Buffer.from(base64Secret, "base64");
+    const iv = Buffer.from(base64Iv, "base64");
+    const secretKeyBuffer = Buffer.from(secretKey, "hex");
+    
+  	 // AES-GCM typically uses a 128-bit (16-byte) authentication tag
+    const tagLength = 16;
+
+    // Separate the ciphertext from the authentication tag
+    const ciphertext = secret.subarray(0, -tagLength);
+    const authTag = secret.subarray(-tagLength);
+
+    const cryptoKey = crypto.createDecipheriv("aes-128-gcm", secretKeyBuffer, iv);
+    cryptoKey.setAutoPadding(false);
+
+    const decrypted = cryptoKey.update(secret);
+    
+    return decrypted.toString("utf-8").trim();
+  }
+  ```
+</CodeGroup>
+
+### Example final output
+
+<CodeGroup>
+  ```bash bash theme={null}
+  const decryptedCardNumber = await decryptSecret(data.encryptedPan.data, data.encryptedPan.iv, secretKey);
+  const decryptedCVC = await decryptSecret(data.encryptedCvc.data, data.encryptedCvc.iv, secretKey);
+
+  console.log("Decrypted Card Number:", decryptedCardNumber);
+  console.log("Decrypted CVC:", decryptedCVC);
+  ```
+</CodeGroup>
+
+
+# Rain Hackathon
+Source: https://rain-sandbox-trial.mintlify.app/index
+
+Build on Rain's sandbox: scoped cards for agents, transaction simulation, and fiat–crypto payment routes.
+
+Everything here runs against the Rain sandbox at `https://api-dev.raincards.xyz/v1`. No real funds move, so you can issue cards, run the full transaction lifecycle, and move money across fiat and crypto rails as many times as you like.
+
+Your team is provisioned with a `teamId`, a `userId`, an `Api-Key`, and a collateral `contractId`. Start with the [Quickstart](/docs/quickstart) to make your first call.
+
+## Start here
+
+<Columns>
+  <Card href="/docs/quickstart" title="Quickstart" icon="rocket">
+    Issue a scoped card, run a transaction through its lifecycle, and move money — in four calls.
+  </Card>
+
+  <Card href="/api-playground" title="Playground" icon="flask">
+    Configure a scenario in the browser and copy runnable cURL commands for every step.
+  </Card>
+
+  <Card href="/reference/rain-api" title="API Reference" icon="code">
+    Request and response schemas for every endpoint available in the hackathon.
+  </Card>
+
+  <Card href="/reference/authenticating-with-the-api" title="Authentication" icon="key">
+    Pass your `Api-Key` and understand the headers each endpoint expects.
+  </Card>
+</Columns>
+
+## What you can build
+
+<Columns>
+  <Card href="/docs/scoped-cards" title="Scoped Cards" icon="credit-card">
+    Spend-limited virtual cards for AI agents, with encrypted PAN and CVC returned inline.
+  </Card>
+
+  <Card href="/docs/simulating-transactions/overview" title="Simulations" icon="bolt">
+    Authorize, settle, reverse, and refund card transactions, plus fund collateral on demand.
+  </Card>
+
+  <Card href="/docs/payment-routes" title="Onramps and Offramps" icon="arrow-right-arrow-left">
+    Payment routes that convert fiat deposits to stablecoin and stablecoin back to fiat.
+  </Card>
+</Columns>
+
+
+# Authenticating with the API
+Source: https://rain-sandbox-trial.mintlify.app/reference/authenticating-with-the-api
+
+Pass your team's Api-Key on every request, plus the extra header the scoped card endpoint needs.
+
+The Rain API uses API keys for authentication. Every request must include a valid key in the `Api-Key` header.
+
+## Your key
+
+Your team is issued an `Api-Key` for the hackathon sandbox. It has full access to the endpoints in these docs and does not expire for the duration of the event.
+
+## Making authenticated requests
+
+Include the key in the `Api-Key` header:
+
+```bash theme={null}
+curl -X GET "https://api-dev.raincards.xyz/v1/issuing/transactions" \
+     -H "Api-Key: <YOUR_API_KEY>"
+```
+
+Requests without a valid key return `401 Unauthorized`.
+
+## Additional headers
+
+| Header                           | Required for                                                             | Description                                                                                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Content-Type: application/json` | Every `POST` and `PATCH`                                                 | Declares a JSON request body.                                                                                                                                                |
+| `sessionid`                      | [Create a scoped card](/reference/cards/create-a-scoped-card-for-a-user) | An RSA-OAEP encrypted session secret that protects the card details in the response. See [generating a session ID](/docs/using-encryption-outside-of-a-browser-environment). |
+| `Idempotency-Key`                | Optional on writes                                                       | Makes a retried request safe to repeat. See [Idempotency](/reference/idempotency).                                                                                           |
+
+## Client side considerations
+
+Never expose API keys in client-side code (JavaScript, mobile apps, and so on). Keep requests on your server and pass only the results to the browser.
+
+Always use HTTPS when making API calls to prevent keys from being intercepted.
+
+<Warning>
+  The `sessionid` secret is the one value you generate in the client. Generate it, use it to decrypt the card details, and discard it — never store decrypted card details.
+</Warning>
+
+
+# Create a scoped card for a user
+Source: https://rain-sandbox-trial.mintlify.app/reference/cards/create-a-scoped-card-for-a-user
+
+post /issuing/users/{userId}/cards/scoped
+Creates a scoped card — a virtual card limited by a spending amount you set, designed for AI agents and other controlled, purpose-specific spending. Available scopes, enforced by Rain at authorization, include transaction amount, expiration, and MCC allowlist.
+
+Provided user-level limits are met, Rain creates the card with a lifetime spending limit set to a 1.2x ceiling on the requested transaction amount, to buffer for cases like pre-authorization holds or tip adjustments, and responds with the card's encrypted details (PAN and CVC) inline. Requires the `sessionid` header, containing an encrypted session ID, to decrypt the returned card details.
+
+**User-level limits**
+
+Rain provides the following limits by default. Contact your AM to configure custom thresholds.
+- Maximum 10 active scoped cards per user
+- Maximum 10 scoped cards created per user within a rolling 24-hour window
+- Maximum $5,000 approved spend across all of a user's scoped cards within a rolling 24-hour window
+
+**Eligible product types**
+
+All scoped cards are currently issued as consumer credit classic product type. Support for additional product types is upcoming.
+
+**Enablement**
+
+Partners who are enabled to issue consumer credit cards can begin implementing and testing scoped cards immediately.
+
+
+
+# Get a card by its id
+Source: https://rain-sandbox-trial.mintlify.app/reference/cards/get-a-card-by-its-id
+
+get /issuing/cards/{cardId}
+
+
+
+# Idempotency for APIs
+Source: https://rain-sandbox-trial.mintlify.app/reference/idempotency
+
+
+
+## What is Idempotency?
+
+Idempotency ensures that making the same API request multiple times has the same effect as making it once. This is crucial for preventing duplicate operations when network issues, timeouts, or retries occur.
+
+When you include an `Idempotency-Key` header in your request, Rain's API will:
+
+* Process the request only once, even if you send it multiple times
+* Return the same response for subsequent requests with the same key
+* Prevent duplicate charges, transactions, or other operations
+
+## How It Works
+
+When you make a POST, PUT, PATCH, or DELETE request with an `Idempotency-Key` header:
+
+1. **First Request**: Rain processes your request normally and caches the response for 24 hours
+2. **Duplicate Requests**: If you send the same request again with the same idempotency key, Rain returns the cached response immediately without re-processing
+
+The idempotency key should be a unique string (e.g., UUID) that you generate for each distinct operation. Reuse the same key only for retries of the same operation.
+
+## Specifications
+
+Idempotency-Key must be 64 characters long at most.
+
+Idempotency is supported for:
+
+* POST
+* PUT
+* PATCH
+* DELETE
+
+Idempotency Responses are stored in our system for 24 hours from the time of request arrival.
+
+### Response Headers
+
+All responses include these headers to help you understand the idempotency status:
+
+* **`Idempotency-Key`**: The idempotency key used for the request
+* **`Idempotency-Cached`**: `true` if returning a cached response, `false` for new responses
+
+## Best Practices
+
+1. **Generate Unique Keys**: Use UUIDs or similar unique identifiers for each operation
+2. **Reuse Keys for Retries**: If a request fails or times out, retry with the same idempotency key
+3. **Don't Reuse Keys**: Never reuse an idempotency key for different operations
+4. **Set Reasonable Timeouts**: Cached responses expire after 24 hours
+5. **Handle 429 Responses**: If you receive a concurrent request error, wait briefly and retry
+
+## Example
+
+Here's a sample request creating a payment route with an idempotency key:
+
+```bash theme={null}
+curl --request POST \
+  --url https://api-dev.raincards.xyz/v1/payment-routes \
+  --header 'Api-Key: <api-key>' \
+  --header 'Content-Type: application/json' \
+  --header 'Idempotency-Key: <idempotency-key>' \
+  --data '{
+  "userId": "11111111-1111-1111-1111-111111111111",
+  "source": { "currency": "usd", "rail": "ach" },
+  "destination": {
+    "currency": "usdc",
+    "rail": "base",
+    "address": {
+      "type": "onchain",
+      "address": "0x1234567890abcdef1234567890abcdef12345678"
+    }
+  }
+}'
+```
+
+If this request fails due to a network timeout, you can safely retry with the same `Idempotency-Key`. The second request will return the same response as the first request, including the `Idempotency-Cached: true` header.
+
+## Error Handling
+
+### Server Errors (5xx)
+
+If your request results in a server error (status code 500 or higher), the response is **not cached**. You can safely retry with the same idempotency key, and the request will be processed again.
+
+### Client Errors (4xx)
+
+Client errors (status code 400-499) **are cached**. If you retry with the same idempotency key, you'll receive the same error response.
+
+### Concurrent Requests
+
+If you send multiple requests with the same idempotency key at the same time, only the first request will be processed. Other requests will receive a `429 Too Many Requests` response -
+
+```json theme={null}
+{
+  "msg": "Concurrent requests with same idempotency key, please try again later"
+}
+```
+
+
+# Create a payment account
+Source: https://rain-sandbox-trial.mintlify.app/reference/payment-accounts/create-a-payment-account
+
+post /payment-accounts
+Creates a payment account that can be used as a destination for payment routes and transfers. Supports external fiat accounts.
+
+
+
+# Delete a payment account
+Source: https://rain-sandbox-trial.mintlify.app/reference/payment-accounts/delete-a-payment-account
+
+delete /payment-accounts/{paymentAccountId}
+Deletes a payment account by ID.
+
+
+
+# Get a payment account
+Source: https://rain-sandbox-trial.mintlify.app/reference/payment-accounts/get-a-payment-account
+
+get /payment-accounts/{paymentAccountId}
+Returns a single payment account by ID.
+
+
+
+# Get all payment accounts
+Source: https://rain-sandbox-trial.mintlify.app/reference/payment-accounts/get-all-payment-accounts
+
+get /payment-accounts
+Returns all payment accounts for the tenant, optionally filtered by team.
+
+
+
+# Create a payment route
+Source: https://rain-sandbox-trial.mintlify.app/reference/payment-routes/create-a-payment-route
+
+post /payment-routes
+Creates a payment route that automatically processes incoming funds. Payment routes can route funds from fiat to on-chain or from on-chain to fiat.
+
+
+
+# Delete a payment route
+Source: https://rain-sandbox-trial.mintlify.app/reference/payment-routes/delete-a-payment-route
+
+delete /payment-routes/{paymentRouteId}
+Deletes a payment route by ID.
+
+
+
+# Get a payment route
+Source: https://rain-sandbox-trial.mintlify.app/reference/payment-routes/get-a-payment-route
+
+get /payment-routes/{paymentRouteId}
+Returns a single payment route by ID.
+
+
+
+# Get all payment routes
+Source: https://rain-sandbox-trial.mintlify.app/reference/payment-routes/get-all-payment-routes
+
+get /payment-routes
+Returns all payment routes for the tenant, optionally filtered by team.
+
+
+
+# Update a payment route
+Source: https://rain-sandbox-trial.mintlify.app/reference/payment-routes/update-a-payment-route
+
+patch /payment-routes/{paymentRouteId}
+Updates a limited set of fields on an existing payment route in place and returns the full payment route. This is a partial update: only fields present in the request body are updated. `senderFees` replaces the entire fee array, so send the complete set of fees you want to keep; to remove all fees, send an empty array. The `source`, `destination`, and `depositAddress` fields cannot be changed.
+
+
+
+# Rain API
+Source: https://rain-sandbox-trial.mintlify.app/reference/rain-api
+
+How to call the Rain sandbox API, what limits apply, and where each group of endpoints lives.
+
+The Rain API lets you issue cards, follow transactions, and move funds between fiat and crypto rails. This page covers the practical details of calling it: the base URL, redirects, rate limits, and where to find each endpoint group.
+
+## Base URL
+
+Every endpoint in these docs is served from the sandbox:
+
+```
+https://api-dev.raincards.xyz/v1
+```
+
+## Developer notes and tips
+
+### `curl` and redirects
+
+We proxy our API, so if you're having trouble testing through `curl`, try adding the `-L` flag to follow redirects. Other clients — such as browsers, backends, and Postman — should follow these automatically.
+
+### Rate limits
+
+The Rain API enforces rate limits to ensure fair usage and prevent abuse. If you exceed these limits, you receive a `429 Too Many Requests` response.
+
+#### Default rate limits
+
+Unauthenticated requests are limited to **1,000 requests per minute** based on IP address.
+
+Authenticated requests (those with a valid `Api-Key` header) are rate-limited at the **tenant level**. All API calls from your team share a single bucket, regardless of which endpoints you call.
+
+#### Endpoint-specific rate limits
+
+Some endpoints have additional rate limits that apply alongside tenant-level limits:
+
+| Endpoint    | Rate limit              |
+| ----------- | ----------------------- |
+| Create card | 3,000 requests per hour |
+
+These endpoint-specific limits are based on IP address and operate independently from tenant-level rate limiting.
+
+#### Response headers
+
+Each response includes headers to help you monitor rate limit usage:
+
+| Header                  | Description                                         |
+| ----------------------- | --------------------------------------------------- |
+| `X-RateLimit-Limit`     | Maximum requests allowed in the current time window |
+| `X-RateLimit-Remaining` | Requests remaining in the current time window       |
+| `X-RateLimit-Reset`     | Unix timestamp when the rate limit window resets    |
+
+#### Handling rate limit errors
+
+If you exceed the rate limit, the API returns a `429 Too Many Requests` response. When this happens:
+
+1. Check the `X-RateLimit-Reset` header to see when you can retry.
+2. Implement exponential backoff.
+3. Batch requests where possible.
+
+## Endpoints
+
+Learn how to [authenticate with the API](/reference/authenticating-with-the-api), or select a group of endpoints below to explore further.
+
+<Columns>
+  <Card title="Cards" icon="credit-card" href="/reference/cards/create-a-scoped-card-for-a-user">
+    Create a scoped card and read a card back by its id.
+  </Card>
+
+  <Card title="Transactions" icon="receipt" href="/reference/transactions/get-all-transactions">
+    List transactions and fetch a single transaction by its id.
+  </Card>
+
+  <Card title="Payment Routes" icon="arrow-right-arrow-left" href="/reference/payment-routes/create-a-payment-route">
+    Create, read, update, and delete fiat-to-crypto and crypto-to-fiat routes.
+  </Card>
+
+  <Card title="Payment Accounts" icon="building-columns" href="/reference/payment-accounts/create-a-payment-account">
+    Manage the bank accounts an offramp pays out to.
+  </Card>
+</Columns>
+
+<Card title="Simulate" icon="bolt" href="/reference/simulate/simulate-a-card-authorization">
+  Drive the card transaction lifecycle, payment route transfers, and collateral funding without moving real funds.
+</Card>
+
+
+# Refund a settled transaction
+Source: https://rain-sandbox-trial.mintlify.app/reference/simulate/refund-a-settled-transaction
+
+post /simulate/transactions/{transactionId}/refund
+Simulates refunding a settled transaction — for example, when a merchant issues a refund after the original purchase was captured. This creates a credit back to the cardholder.
+
+**Sandbox only.** Call this endpoint against the sandbox host `https://api-dev.raincards.xyz/v1`.
+
+
+
+# Reverse a card authorization
+Source: https://rain-sandbox-trial.mintlify.app/reference/simulate/reverse-a-card-authorization
+
+post /simulate/transactions/{transactionId}/reverse
+Simulates reversing an open authorization — for example, when a merchant cancels a transaction before settlement or reduces the authorized amount. Reversals release the hold on the cardholder's balance without creating a posted transaction.
+
+**Sandbox only.** Call this endpoint against the sandbox host `https://api-dev.raincards.xyz/v1`.
+
+
+
+# Settle a card authorization
+Source: https://rain-sandbox-trial.mintlify.app/reference/simulate/settle-a-card-authorization
+
+post /simulate/transactions/{transactionId}/settle
+Simulates settling an open authorization — for example, when a merchant captures funds after the customer has left. This converts the authorization hold into a posted transaction.
+
+**Sandbox only.** Call this endpoint against the sandbox host `https://api-dev.raincards.xyz/v1`.
+
+
+
+# Simulate a card authorization
+Source: https://rain-sandbox-trial.mintlify.app/reference/simulate/simulate-a-card-authorization
+
+post /simulate/transactions/authorize
+Triggers a card authorization against a real card, exactly as if a merchant had initiated it. Use this to test authorization flows, webhook handling, and decline scenarios end-to-end.
+
+**Sandbox only.** Call this endpoint against the sandbox host `https://api-dev.raincards.xyz/v1`.
+
+
+
+# Simulate a payment route
+Source: https://rain-sandbox-trial.mintlify.app/reference/simulate/simulate-a-payment-route
+
+post /simulate/payment-routes
+Triggers a transfer transaction against a configured payment route, exactly as if a real deposit had triggered it. Use this to test the transfer and webhook lifecycle end-to-end.
+
+Works for both USD onramps (ACH/wire → crypto) and USD offramps (crypto → ACH/wire).
+
+**Sandbox only.** Call this endpoint against the sandbox host `https://api-dev.raincards.xyz/v1`.
+
+
+
+# Simulate collateral funding
+Source: https://rain-sandbox-trial.mintlify.app/reference/simulate/simulate-collateral-funding
+
+post /simulate/collateral/fund
+Triggers a collateral deposit to a smart contract, exactly as if a real on-chain transfer had occurred. Use this to test your collateral webhook handling and balance updates without executing actual blockchain transactions.
+
+**Sandbox only.** Call this endpoint against the sandbox host `https://api-dev.raincards.xyz/v1`.
+
+
+
+# Get a transaction by its id
+Source: https://rain-sandbox-trial.mintlify.app/reference/transactions/get-a-transaction-by-its-id
+
+get /issuing/transactions/{transactionId}
+
+
+
+# Get all transactions
+Source: https://rain-sandbox-trial.mintlify.app/reference/transactions/get-all-transactions
+
+get /issuing/transactions
+
+
+

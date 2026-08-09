@@ -1,0 +1,105 @@
+{
+  "set_id": "sample-audition-v1",
+  "items": [
+    {
+      "id": "smp-00001",
+      "language": "en",
+      "text": "My password is rejected and I cannot sign in (case SMP-00001)."
+    },
+    {
+      "id": "smp-00002",
+      "language": "en",
+      "text": "My invoice SMP-00002 charges the subscription twice this month."
+    },
+    {
+      "id": "smp-00003",
+      "language": "en",
+      "text": "The app crashes whenever I export report SMP-00003."
+    },
+    {
+      "id": "smp-00004",
+      "language": "en",
+      "text": "I want a refund for order SMP-00004: the item arrived broken."
+    },
+    {
+      "id": "smp-00005",
+      "language": "en",
+      "text": "Delivery SMP-00005 is two weeks late — where is my parcel?"
+    },
+    {
+      "id": "smp-00006",
+      "language": "es",
+      "text": "Mi contraseña es rechazada y no puedo entrar (caso SMP-00006)."
+    },
+    {
+      "id": "smp-00007",
+      "language": "es",
+      "text": "La factura SMP-00007 me cobra la suscripción dos veces este mes."
+    },
+    {
+      "id": "smp-00008",
+      "language": "es",
+      "text": "La aplicación falla al exportar el informe SMP-00008."
+    },
+    {
+      "id": "smp-00009",
+      "language": "es",
+      "text": "Quiero un reembolso del pedido SMP-00009: llegó roto."
+    },
+    {
+      "id": "smp-00010",
+      "language": "es",
+      "text": "El envío SMP-00010 lleva dos semanas de retraso."
+    },
+    {
+      "id": "smp-00011",
+      "language": "de",
+      "text": "Mein Passwort wird abgelehnt, Anmeldung unmöglich (SMP-00011)."
+    },
+    {
+      "id": "smp-00012",
+      "language": "de",
+      "text": "Die Rechnung SMP-00012 bucht das Abo diesen Monat doppelt ab."
+    },
+    {
+      "id": "smp-00013",
+      "language": "de",
+      "text": "Die App stürzt ab, sobald ich Bericht SMP-00013 exportiere."
+    },
+    {
+      "id": "smp-00014",
+      "language": "de",
+      "text": "Ich möchte eine Erstattung für Bestellung SMP-00014."
+    },
+    {
+      "id": "smp-00015",
+      "language": "de",
+      "text": "Die Lieferung SMP-00015 ist seit zwei Wochen überfällig."
+    },
+    {
+      "id": "smp-00016",
+      "language": "fr",
+      "text": "Mon mot de passe est refusé, connexion impossible (SMP-00016)."
+    },
+    {
+      "id": "smp-00017",
+      "language": "fr",
+      "text": "La facture SMP-00017 prélève l'abonnement deux fois ce mois-ci."
+    },
+    {
+      "id": "smp-00018",
+      "language": "fr",
+      "text": "L'application plante dès que j'exporte le rapport SMP-00018."
+    },
+    {
+      "id": "smp-00019",
+      "language": "fr",
+      "text": "Je demande un remboursement pour la commande SMP-00019."
+    },
+    {
+      "id": "smp-00020",
+      "language": "fr",
+      "text": "La livraison SMP-00020 a deux semaines de retard."
+    }
+  ]
+}

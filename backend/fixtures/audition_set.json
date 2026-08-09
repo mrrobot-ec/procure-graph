@@ -1,0 +1,605 @@
+{
+  "set_id": "audition-set-v1",
+  "items": [
+    {
+      "id": "aud-00001",
+      "language": "en",
+      "text": "My password is rejected and I cannot sign in (case AUD-00001).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00002",
+      "language": "en",
+      "text": "My invoice AUD-00002 charges the subscription twice this month.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00003",
+      "language": "en",
+      "text": "The app crashes whenever I export report AUD-00003.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00004",
+      "language": "en",
+      "text": "I want a refund for order AUD-00004: the item arrived broken.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00005",
+      "language": "en",
+      "text": "Delivery AUD-00005 is two weeks late — where is my parcel?",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00006",
+      "language": "es",
+      "text": "Mi contraseña es rechazada y no puedo entrar (caso AUD-00006).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00007",
+      "language": "es",
+      "text": "La factura AUD-00007 me cobra la suscripción dos veces este mes.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00008",
+      "language": "es",
+      "text": "La aplicación falla al exportar el informe AUD-00008.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00009",
+      "language": "es",
+      "text": "Quiero un reembolso del pedido AUD-00009: llegó roto.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00010",
+      "language": "es",
+      "text": "El envío AUD-00010 lleva dos semanas de retraso.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00011",
+      "language": "de",
+      "text": "Mein Passwort wird abgelehnt, Anmeldung unmöglich (AUD-00011).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00012",
+      "language": "de",
+      "text": "Die Rechnung AUD-00012 bucht das Abo diesen Monat doppelt ab.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00013",
+      "language": "de",
+      "text": "Die App stürzt ab, sobald ich Bericht AUD-00013 exportiere.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00014",
+      "language": "de",
+      "text": "Ich möchte eine Erstattung für Bestellung AUD-00014.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00015",
+      "language": "de",
+      "text": "Die Lieferung AUD-00015 ist seit zwei Wochen überfällig.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00016",
+      "language": "fr",
+      "text": "Mon mot de passe est refusé, connexion impossible (AUD-00016).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00017",
+      "language": "fr",
+      "text": "La facture AUD-00017 prélève l'abonnement deux fois ce mois-ci.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00018",
+      "language": "fr",
+      "text": "L'application plante dès que j'exporte le rapport AUD-00018.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00019",
+      "language": "fr",
+      "text": "Je demande un remboursement pour la commande AUD-00019.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00020",
+      "language": "fr",
+      "text": "La livraison AUD-00020 a deux semaines de retard.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00021",
+      "language": "pt",
+      "text": "Minha senha é recusada e não consigo entrar (caso AUD-00021).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00022",
+      "language": "pt",
+      "text": "A fatura AUD-00022 cobrou a assinatura duas vezes este mês.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00023",
+      "language": "pt",
+      "text": "O aplicativo trava ao exportar o relatório AUD-00023.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00024",
+      "language": "pt",
+      "text": "Quero reembolso do pedido AUD-00024: chegou quebrado.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00025",
+      "language": "pt",
+      "text": "A entrega AUD-00025 está duas semanas atrasada.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00026",
+      "language": "it",
+      "text": "La mia password viene rifiutata e non riesco ad accedere (AUD-00026).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00027",
+      "language": "it",
+      "text": "La fattura AUD-00027 addebita l'abbonamento due volte questo mese.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00028",
+      "language": "it",
+      "text": "L'app si blocca quando esporto il report AUD-00028.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00029",
+      "language": "it",
+      "text": "Chiedo il rimborso dell'ordine AUD-00029: è arrivato rotto.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00030",
+      "language": "it",
+      "text": "La spedizione AUD-00030 è in ritardo di due settimane.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00031",
+      "language": "nl",
+      "text": "Mijn wachtwoord wordt geweigerd, inloggen lukt niet (AUD-00031).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00032",
+      "language": "nl",
+      "text": "Factuur AUD-00032 brengt het abonnement deze maand dubbel in rekening.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00033",
+      "language": "nl",
+      "text": "De export van rapport AUD-00033 geeft een foutmelding 500.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00034",
+      "language": "nl",
+      "text": "Ik wil een terugbetaling voor bestelling AUD-00034.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00035",
+      "language": "nl",
+      "text": "Bezorging AUD-00035 is twee weken te laat.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00036",
+      "language": "pl",
+      "text": "Moje hasło jest odrzucane i nie mogę się zalogować (AUD-00036).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00037",
+      "language": "pl",
+      "text": "Faktura AUD-00037 obciąża abonament dwa razy w tym miesiącu.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00038",
+      "language": "pl",
+      "text": "Aplikacja zawiesza się przy eksporcie raportu AUD-00038.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00039",
+      "language": "pl",
+      "text": "Proszę o zwrot pieniędzy za zamówienie AUD-00039.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00040",
+      "language": "pl",
+      "text": "Dostawa AUD-00040 spóźnia się o dwa tygodnie.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00041",
+      "language": "tr",
+      "text": "Parolam reddediliyor ve giriş yapamıyorum (AUD-00041).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00042",
+      "language": "tr",
+      "text": "AUD-00042 numaralı fatura aboneliği bu ay iki kez tahsil etti.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00043",
+      "language": "tr",
+      "text": "Rapor AUD-00043 dışa aktarılırken uygulama çöküyor.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00044",
+      "language": "tr",
+      "text": "AUD-00044 numaralı sipariş için iade istiyorum.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00045",
+      "language": "tr",
+      "text": "AUD-00045 numaralı kargo iki haftadır gecikiyor.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00046",
+      "language": "sv",
+      "text": "Mitt lösenord avvisas och jag kan inte logga in (AUD-00046).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00047",
+      "language": "sv",
+      "text": "Faktura AUD-00047 drar prenumerationen två gånger denna månad.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00048",
+      "language": "sv",
+      "text": "Appen kraschar när jag exporterar rapport AUD-00048.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00049",
+      "language": "sv",
+      "text": "Jag vill ha återbetalning för order AUD-00049.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00050",
+      "language": "sv",
+      "text": "Leverans AUD-00050 är två veckor försenad.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00051",
+      "language": "ru",
+      "text": "Мой пароль отклоняется, войти не получается (AUD-00051).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00052",
+      "language": "ru",
+      "text": "Счёт AUD-00052 списал подписку дважды в этом месяце.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00053",
+      "language": "ru",
+      "text": "Приложение вылетает при экспорте отчёта AUD-00053.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00054",
+      "language": "ru",
+      "text": "Прошу возврат средств за заказ AUD-00054: товар пришёл сломанным.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00055",
+      "language": "ru",
+      "text": "Доставка AUD-00055 задерживается на две недели.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00056",
+      "language": "ja",
+      "text": "パスワードが拒否されログインできません（AUD-00056）。",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00057",
+      "language": "ja",
+      "text": "請求 AUD-00057 で今月のサブスクリプションが二重に課金されています。",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00058",
+      "language": "ja",
+      "text": "レポート AUD-00058 を書き出すとアプリがクラッシュします。",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00059",
+      "language": "ja",
+      "text": "注文 AUD-00059 の返金をお願いします。商品が壊れて届きました。",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00060",
+      "language": "ja",
+      "text": "配送 AUD-00060 が二週間遅れています。",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00061",
+      "language": "zh",
+      "text": "我的密码被拒绝，无法登录（AUD-00061）。",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00062",
+      "language": "zh",
+      "text": "账单 AUD-00062 本月重复扣了两次订阅费。",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00063",
+      "language": "zh",
+      "text": "导出报表 AUD-00063 时应用会崩溃。",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00064",
+      "language": "zh",
+      "text": "订单 AUD-00064 到货已损坏，我要求退款。",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00065",
+      "language": "zh",
+      "text": "配送单 AUD-00065 已经晚了两周。",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00066",
+      "language": "ko",
+      "text": "비밀번호가 거부되어 로그인할 수 없습니다(AUD-00066).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00067",
+      "language": "ko",
+      "text": "청구서 AUD-00067에 이번 달 구독료가 두 번 청구되었습니다.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00068",
+      "language": "ko",
+      "text": "보고서 AUD-00068를 내보낼 때 앱이 충돌합니다.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00069",
+      "language": "ko",
+      "text": "주문 AUD-00069의 환불을 요청합니다. 제품이 파손되어 도착했습니다.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00070",
+      "language": "ko",
+      "text": "배송 AUD-00070이(가) 2주째 지연되고 있습니다.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00071",
+      "language": "en",
+      "text": "My password is rejected and I cannot sign in (case AUD-00071).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00072",
+      "language": "en",
+      "text": "My invoice AUD-00072 charges the subscription twice this month.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00073",
+      "language": "en",
+      "text": "The app crashes whenever I export report AUD-00073.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00074",
+      "language": "en",
+      "text": "I want a refund for order AUD-00074: the item arrived broken.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00075",
+      "language": "en",
+      "text": "Delivery AUD-00075 is two weeks late — where is my parcel?",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00076",
+      "language": "es",
+      "text": "Mi contraseña es rechazada y no puedo entrar (caso AUD-00076).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00077",
+      "language": "es",
+      "text": "La factura AUD-00077 me cobra la suscripción dos veces este mes.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00078",
+      "language": "es",
+      "text": "La aplicación falla al exportar el informe AUD-00078.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00079",
+      "language": "es",
+      "text": "Quiero un reembolso del pedido AUD-00079: llegó roto.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00080",
+      "language": "es",
+      "text": "El envío AUD-00080 lleva dos semanas de retraso.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00081",
+      "language": "de",
+      "text": "Mein Passwort wird abgelehnt, Anmeldung unmöglich (AUD-00081).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00082",
+      "language": "de",
+      "text": "Die Rechnung AUD-00082 bucht das Abo diesen Monat doppelt ab.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00083",
+      "language": "de",
+      "text": "Die App stürzt ab, sobald ich Bericht AUD-00083 exportiere.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00084",
+      "language": "de",
+      "text": "Ich möchte eine Erstattung für Bestellung AUD-00084.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00085",
+      "language": "de",
+      "text": "Die Lieferung AUD-00085 ist seit zwei Wochen überfällig.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00086",
+      "language": "fr",
+      "text": "Mon mot de passe est refusé, connexion impossible (AUD-00086).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00087",
+      "language": "fr",
+      "text": "La facture AUD-00087 prélève l'abonnement deux fois ce mois-ci.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00088",
+      "language": "fr",
+      "text": "L'application plante dès que j'exporte le rapport AUD-00088.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00089",
+      "language": "fr",
+      "text": "Je demande un remboursement pour la commande AUD-00089.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00090",
+      "language": "fr",
+      "text": "La livraison AUD-00090 a deux semaines de retard.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00091",
+      "language": "pt",
+      "text": "Minha senha é recusada e não consigo entrar (caso AUD-00091).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00092",
+      "language": "pt",
+      "text": "A fatura AUD-00092 cobrou a assinatura duas vezes este mês.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00093",
+      "language": "pt",
+      "text": "O aplicativo trava ao exportar o relatório AUD-00093.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00094",
+      "language": "pt",
+      "text": "Quero reembolso do pedido AUD-00094: chegou quebrado.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00095",
+      "language": "pt",
+      "text": "A entrega AUD-00095 está duas semanas atrasada.",
+      "expected_label": "shipping"
+    },
+    {
+      "id": "aud-00096",
+      "language": "it",
+      "text": "La mia password viene rifiutata e non riesco ad accedere (AUD-00096).",
+      "expected_label": "account"
+    },
+    {
+      "id": "aud-00097",
+      "language": "it",
+      "text": "La fattura AUD-00097 addebita l'abbonamento due volte questo mese.",
+      "expected_label": "billing"
+    },
+    {
+      "id": "aud-00098",
+      "language": "it",
+      "text": "L'app si blocca quando esporto il report AUD-00098.",
+      "expected_label": "bug"
+    },
+    {
+      "id": "aud-00099",
+      "language": "it",
+      "text": "Chiedo il rimborso dell'ordine AUD-00099: è arrivato rotto.",
+      "expected_label": "refund"
+    },
+    {
+      "id": "aud-00100",
+      "language": "it",
+      "text": "La spedizione AUD-00100 è in ritardo di due settimane.",
+      "expected_label": "shipping"
+    }
+  ]
+}

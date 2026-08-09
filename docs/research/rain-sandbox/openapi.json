@@ -1,0 +1,4237 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Issuing API",
+    "description": "This is the specification for Rain's Issuing API.",
+    "termsOfService": "https://www.rain.xyz/legal/authorized-user-terms",
+    "contact": {
+      "email": "support@rain.xyz"
+    },
+    "version": "1.3.0"
+  },
+  "servers": [
+    {
+      "url": "https://api-dev.raincards.xyz/v1",
+      "description": "Sandbox server"
+    }
+  ],
+  "tags": [
+    {
+      "name": "simulate",
+      "description": "Transaction simulation endpoints for testing integration flows in the Rain sandbox. These endpoints let you trigger transaction events programmatically to automate integration tests and verify webhook handling without depending on external systems or staging real deposits. **Sandbox only** — call every simulation endpoint against `https://api-dev.raincards.xyz/v1`."
+    }
+  ],
+  "paths": {
+    "/issuing/cards/{cardId}": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Get a card by its id",
+        "description": "",
+        "operationId": "getIssuingCard",
+        "parameters": [
+          {
+            "name": "cardId",
+            "in": "path",
+            "description": "Id of the card to get",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuingCard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid authorization"
+          },
+          "404": {
+            "description": "Card not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/issuing/users/{userId}/cards/scoped": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Create a scoped card for a user",
+        "description": "Creates a scoped card — a virtual card limited by a spending amount you set, designed for AI agents and other controlled, purpose-specific spending. Available scopes, enforced by Rain at authorization, include transaction amount, expiration, and MCC allowlist.\n\nProvided user-level limits are met, Rain creates the card with a lifetime spending limit set to a 1.2x ceiling on the requested transaction amount, to buffer for cases like pre-authorization holds or tip adjustments, and responds with the card's encrypted details (PAN and CVC) inline. Requires the `sessionid` header, containing an encrypted session ID, to decrypt the returned card details.\n\n**User-level limits**\n\nRain provides the following limits by default. Contact your AM to configure custom thresholds.\n- Maximum 10 active scoped cards per user\n- Maximum 10 scoped cards created per user within a rolling 24-hour window\n- Maximum $5,000 approved spend across all of a user's scoped cards within a rolling 24-hour window\n\n**Eligible product types**\n\nAll scoped cards are currently issued as consumer credit classic product type. Support for additional product types is upcoming.\n\n**Enablement**\n\nPartners who are enabled to issue consumer credit cards can begin implementing and testing scoped cards immediately.",
+        "operationId": "createIssuingScopedCard",
+        "parameters": [
+          {
+            "name": "sessionid",
+            "in": "header",
+            "description": "Encrypted session ID for retrieving the encrypted card details",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "ID of the user to create a scoped card for",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Scoped card configuration",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "amountInUSDCents"
+                ],
+                "properties": {
+                  "amountInUSDCents": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The desired spending limit in USD cents. By default, a 1.2x ceiling is applied to buffer for authorization holds (configurable during onboarding)."
+                  },
+                  "allowedMccs": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9]{4}$"
+                    },
+                    "description": "Optional allow-list of four-digit merchant category codes (MCCs). When set, the card only authorizes at merchants whose category is on the list; any other category is declined. Omit the field to apply no category restriction. Each code must be a recognized four-digit MCC, and the list must be non-empty with no duplicates."
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Optional expiration for the card, as an absolute ISO-8601 timestamp with a UTC offset (for example, `2026-09-01T00:00:00Z`). Must be in the future and within 365 days. After it passes, new authorizations on the card are declined. Omit to create a card that does not expire."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "encryptedPan",
+                    "encryptedCvc",
+                    "last4",
+                    "expirationMonth",
+                    "expirationYear",
+                    "status"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "The card ID. Can be used to retry the `/issuing/cards/{cardId}/secrets` endpoint if the initial encrypted details retrieval fails."
+                    },
+                    "encryptedPan": {
+                      "type": "object",
+                      "description": "The encrypted PAN",
+                      "required": [
+                        "iv",
+                        "data"
+                      ],
+                      "properties": {
+                        "iv": {
+                          "type": "string",
+                          "description": "The initialization vector"
+                        },
+                        "data": {
+                          "type": "string",
+                          "description": "The encrypted data"
+                        }
+                      }
+                    },
+                    "encryptedCvc": {
+                      "type": "object",
+                      "description": "The encrypted CVC",
+                      "required": [
+                        "iv",
+                        "data"
+                      ],
+                      "properties": {
+                        "iv": {
+                          "type": "string",
+                          "description": "The initialization vector"
+                        },
+                        "data": {
+                          "type": "string",
+                          "description": "The encrypted data"
+                        }
+                      }
+                    },
+                    "last4": {
+                      "type": "string",
+                      "description": "The last 4 digits of the card number"
+                    },
+                    "expirationMonth": {
+                      "type": "string",
+                      "description": "The card's expiration month"
+                    },
+                    "expirationYear": {
+                      "type": "string",
+                      "description": "The card's expiration year"
+                    },
+                    "status": {
+                      "$ref": "#/components/schemas/IssuingCardStatus"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Returns specific error messages when user-level limits are reached (limit values shown are defaults; actual limits depend on tenant configuration):\n- `User has reached the maximum number of active agent cards: {limit}` - Active card limit exceeded\n- `User has created the maximum number of agent cards in the last 24 hours: {limit}` - Creation velocity limit exceeded\n\nAlso returned when `allowedMccs` is present but empty, contains duplicate codes, or contains a value that is not a recognized four-digit merchant category code."
+          },
+          "401": {
+            "description": "Invalid authorization"
+          },
+          "403": {
+            "description": "Forbidden. Returned when:\n- `Tenant is not permitted to issue consumer cards` - The tenant is not enabled for consumer card issuance. Scoped cards are issued on a consumer program, so only tenants enabled for consumer card issuance can create them.\n- Card issuance is currently disabled."
+          },
+          "404": {
+            "description": "User not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/issuing/transactions": {
+      "get": {
+        "tags": [
+          "transactions"
+        ],
+        "summary": "Get all transactions",
+        "description": "",
+        "operationId": "getIssuingTransactions",
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "query",
+            "description": "For corporate cards, id of the company to get transactions for",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "description": "Id of the user to get transactions for",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cardId",
+            "in": "query",
+            "description": "Id of the card to get transactions for",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Type of transaction to get",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "spend",
+                  "collateral",
+                  "payment",
+                  "fee",
+                  "transfer",
+                  "verification"
+                ]
+              }
+            }
+          },
+          {
+            "name": "transactionHash",
+            "in": "query",
+            "description": "Hash of the transaction to get",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorizedBefore",
+            "in": "query",
+            "description": "Get transactions authorized before this date",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "authorizedAfter",
+            "in": "query",
+            "description": "Get transactions authorized after this date",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "postedBefore",
+            "in": "query",
+            "description": "Get transactions posted before this date",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "postedAfter",
+            "in": "query",
+            "description": "Get transactions posted after this date",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/cursorParam"
+          },
+          {
+            "$ref": "#/components/parameters/limitParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IssuingTransaction"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid authorization"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "User not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/issuing/transactions/{transactionId}": {
+      "get": {
+        "tags": [
+          "transactions"
+        ],
+        "summary": "Get a transaction by its id",
+        "description": "",
+        "operationId": "getIssuingTransaction",
+        "parameters": [
+          {
+            "name": "transactionId",
+            "in": "path",
+            "description": "Id of the transaction to get",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuingTransaction"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid authorization"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Transaction not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/payment-routes": {
+      "post": {
+        "tags": [
+          "paymentRoutes"
+        ],
+        "summary": "Create a payment route",
+        "description": "Creates a payment route that automatically processes incoming funds. Payment routes can route funds from fiat to on-chain or from on-chain to fiat.",
+        "operationId": "createAutomation",
+        "requestBody": {
+          "description": "Payment route configuration",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAutomationBody"
+              },
+              "examples": {
+                "default": {
+                  "$ref": "#/components/examples/CreateAutomationRequestExample"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRoute"
+                },
+                "examples": {
+                  "default": {
+                    "$ref": "#/components/examples/AutomationExample"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request - duplicate payment route or invalid source/destination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 400,
+                  "error": "BadRequestError",
+                  "message": "Invalid request - duplicate automation or invalid source/destination"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid authorization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 401,
+                  "error": "Unauthorized",
+                  "message": "Invalid or missing API key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - team has not completed KYC verification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 403,
+                  "error": "ForbiddenError",
+                  "message": "Team has not completed KYC verification"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 404,
+                  "error": "NotFoundError",
+                  "message": "Bad Request"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity - user or company has incomplete compliance data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 422,
+                  "error": "UnprocessableEntityError",
+                  "message": "User is missing required name information"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 500,
+                  "error": "InternalServerError",
+                  "message": "Internal server error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable - unable to verify compliance status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 503,
+                  "error": "ServiceUnavailableError",
+                  "message": "Unable to verify compliance status"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "paymentRoutes"
+        ],
+        "summary": "Get all payment routes",
+        "description": "Returns all payment routes for the tenant, optionally filtered by team.",
+        "operationId": "getAutomations",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "query",
+            "description": "Filter payment routes by user ID (at most one of userId or companyId)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "companyId",
+            "in": "query",
+            "description": "Filter payment routes by company ID (at most one of userId or companyId)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/cursorParam"
+          },
+          {
+            "$ref": "#/components/parameters/limitParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationsResponse"
+                },
+                "examples": {
+                  "default": {
+                    "$ref": "#/components/examples/AutomationsListExample"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid authorization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 401,
+                  "error": "Unauthorized",
+                  "message": "Invalid or missing API key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 403,
+                  "error": "ForbiddenError",
+                  "message": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User or company not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 404,
+                  "error": "NotFoundError",
+                  "message": "User or company not found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 500,
+                  "error": "InternalServerError",
+                  "message": "Internal server error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/payment-routes/{paymentRouteId}": {
+      "get": {
+        "tags": [
+          "paymentRoutes"
+        ],
+        "summary": "Get a payment route",
+        "description": "Returns a single payment route by ID.",
+        "operationId": "getAutomation",
+        "parameters": [
+          {
+            "name": "paymentRouteId",
+            "in": "path",
+            "description": "ID of the payment route to retrieve",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRoute"
+                },
+                "examples": {
+                  "default": {
+                    "$ref": "#/components/examples/AutomationExample"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid authorization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 401,
+                  "error": "Unauthorized",
+                  "message": "Invalid or missing API key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - payment routes not enabled for tenant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 403,
+                  "error": "ForbiddenError",
+                  "message": "Forbidden - automations not enabled for tenant"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Payment route not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 404,
+                  "error": "NotFoundError",
+                  "message": "Payment route not found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 500,
+                  "error": "InternalServerError",
+                  "message": "Internal server error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "paymentRoutes"
+        ],
+        "summary": "Update a payment route",
+        "description": "Updates a limited set of fields on an existing payment route in place and returns the full payment route. This is a partial update: only fields present in the request body are updated. `senderFees` replaces the entire fee array, so send the complete set of fees you want to keep; to remove all fees, send an empty array. The `source`, `destination`, and `depositAddress` fields cannot be changed.",
+        "operationId": "updateAutomation",
+        "parameters": [
+          {
+            "name": "paymentRouteId",
+            "in": "path",
+            "description": "ID of the payment route to update",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Fields to update on the payment route",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePaymentRouteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRoute"
+                },
+                "examples": {
+                  "default": {
+                    "$ref": "#/components/examples/AutomationExample"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request - the request body is malformed, or a refund address was provided for a non-crypto-source route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 400,
+                  "error": "BadRequestError",
+                  "message": "refundAddress is only valid for crypto-source payment routes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid authorization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 401,
+                  "error": "Unauthorized",
+                  "message": "Invalid or missing API key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - payment routes not enabled for tenant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 403,
+                  "error": "ForbiddenError",
+                  "message": "Forbidden - automations not enabled for tenant"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Payment route not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 404,
+                  "error": "NotFoundError",
+                  "message": "Payment route not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity - this payment route cannot be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 422,
+                  "error": "UnprocessableEntityError",
+                  "message": "This payment route's memo, refund address, and fees cannot be edited."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 500,
+                  "error": "InternalServerError",
+                  "message": "Internal server error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "paymentRoutes"
+        ],
+        "summary": "Delete a payment route",
+        "description": "Deletes a payment route by ID.",
+        "operationId": "deleteAutomation",
+        "parameters": [
+          {
+            "name": "paymentRouteId",
+            "in": "path",
+            "description": "ID of the payment route to delete",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Payment route deleted successfully"
+          },
+          "401": {
+            "description": "Invalid authorization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 401,
+                  "error": "Unauthorized",
+                  "message": "Invalid or missing API key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 403,
+                  "error": "ForbiddenError",
+                  "message": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Payment route not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 404,
+                  "error": "NotFoundError",
+                  "message": "Payment route not found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 500,
+                  "error": "InternalServerError",
+                  "message": "Internal server error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/payment-accounts": {
+      "post": {
+        "tags": [
+          "paymentAccounts"
+        ],
+        "summary": "Create a payment account",
+        "description": "Creates a payment account that can be used as a destination for payment routes and transfers. Supports external fiat accounts.",
+        "operationId": "createPaymentAccount",
+        "requestBody": {
+          "description": "Payment account configuration",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentAccountCreateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Payment account created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 400,
+                  "error": "BadRequestError",
+                  "message": "Invalid request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid authorization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 401,
+                  "error": "Unauthorized",
+                  "message": "Invalid or missing API key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 403,
+                  "error": "ForbiddenError",
+                  "message": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Team not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 404,
+                  "error": "NotFoundError",
+                  "message": "Team not found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 500,
+                  "error": "InternalServerError",
+                  "message": "Internal server error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "paymentAccounts"
+        ],
+        "summary": "Get all payment accounts",
+        "description": "Returns all payment accounts for the tenant, optionally filtered by team.",
+        "operationId": "getPaymentAccounts",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "query",
+            "description": "Filter payment accounts by user ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "companyId",
+            "in": "query",
+            "description": "Filter payment accounts by company ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentAccount"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid authorization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 401,
+                  "error": "Unauthorized",
+                  "message": "Invalid or missing API key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 403,
+                  "error": "ForbiddenError",
+                  "message": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User or company not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 404,
+                  "error": "NotFoundError",
+                  "message": "User or company not found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 500,
+                  "error": "InternalServerError",
+                  "message": "Internal server error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/payment-accounts/{paymentAccountId}": {
+      "get": {
+        "tags": [
+          "paymentAccounts"
+        ],
+        "summary": "Get a payment account",
+        "description": "Returns a single payment account by ID.",
+        "operationId": "getPaymentAccount",
+        "parameters": [
+          {
+            "name": "paymentAccountId",
+            "in": "path",
+            "description": "ID of the payment account to retrieve",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAccount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid authorization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 401,
+                  "error": "Unauthorized",
+                  "message": "Invalid or missing API key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 403,
+                  "error": "ForbiddenError",
+                  "message": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Payment account not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 404,
+                  "error": "NotFoundError",
+                  "message": "Payment account not found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 500,
+                  "error": "InternalServerError",
+                  "message": "Internal server error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "paymentAccounts"
+        ],
+        "summary": "Delete a payment account",
+        "description": "Deletes a payment account by ID.",
+        "operationId": "deletePaymentAccount",
+        "parameters": [
+          {
+            "name": "paymentAccountId",
+            "in": "path",
+            "description": "ID of the payment account to delete",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Payment account deleted successfully"
+          },
+          "401": {
+            "description": "Invalid authorization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 401,
+                  "error": "Unauthorized",
+                  "message": "Invalid or missing API key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 403,
+                  "error": "ForbiddenError",
+                  "message": "Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Payment account not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 404,
+                  "error": "NotFoundError",
+                  "message": "Payment account not found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "statusCode": 500,
+                  "error": "InternalServerError",
+                  "message": "Internal server error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/simulate/transactions/authorize": {
+      "post": {
+        "tags": [
+          "simulate"
+        ],
+        "summary": "Simulate a card authorization",
+        "description": "Triggers a card authorization against a real card, exactly as if a merchant had initiated it. Use this to test authorization flows, webhook handling, and decline scenarios end-to-end.\n\n**Sandbox only.** Call this endpoint against the sandbox host `https://api-dev.raincards.xyz/v1`.",
+        "operationId": "simulateTransactionAuthorize",
+        "requestBody": {
+          "description": "Card authorization simulation request",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateAuthorizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulateTransactionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body — missing required fields, invalid cardId format, or invalid declineReason value"
+          },
+          "404": {
+            "description": "Simulation access is not enabled for your tenant, or the card does not exist"
+          },
+          "500": {
+            "description": "Card validation failed, invalid currency, or unhandled error during simulation"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/simulate/transactions/{transactionId}/settle": {
+      "post": {
+        "tags": [
+          "simulate"
+        ],
+        "summary": "Settle a card authorization",
+        "description": "Simulates settling an open authorization — for example, when a merchant captures funds after the customer has left. This converts the authorization hold into a posted transaction.\n\n**Sandbox only.** Call this endpoint against the sandbox host `https://api-dev.raincards.xyz/v1`.",
+        "operationId": "simulateTransactionSettle",
+        "parameters": [
+          {
+            "name": "transactionId",
+            "in": "path",
+            "description": "The ID of the transaction to settle",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Settlement request",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateSettleRequest"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulateTransactionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Transaction is already settled, transaction is already closed, no card associated with the transaction, or the card has no processor ID"
+          },
+          "404": {
+            "description": "Simulation access is not enabled for your tenant, or the transaction does not exist"
+          },
+          "500": {
+            "description": "Invalid currency or unhandled error during simulation"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/simulate/transactions/{transactionId}/reverse": {
+      "post": {
+        "tags": [
+          "simulate"
+        ],
+        "summary": "Reverse a card authorization",
+        "description": "Simulates reversing an open authorization — for example, when a merchant cancels a transaction before settlement or reduces the authorized amount. Reversals release the hold on the cardholder's balance without creating a posted transaction.\n\n**Sandbox only.** Call this endpoint against the sandbox host `https://api-dev.raincards.xyz/v1`.",
+        "operationId": "simulateTransactionReverse",
+        "parameters": [
+          {
+            "name": "transactionId",
+            "in": "path",
+            "description": "The ID of the transaction to reverse",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Reversal request",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateReverseRequest"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulateTransactionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body, transaction is already settled, transaction is already closed, no card associated with the transaction, or the card has no processor ID"
+          },
+          "404": {
+            "description": "Simulation access is not enabled for your tenant, or the transaction does not exist"
+          },
+          "500": {
+            "description": "Unhandled error during simulation"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/simulate/transactions/{transactionId}/refund": {
+      "post": {
+        "tags": [
+          "simulate"
+        ],
+        "summary": "Refund a settled transaction",
+        "description": "Simulates refunding a settled transaction — for example, when a merchant issues a refund after the original purchase was captured. This creates a credit back to the cardholder.\n\n**Sandbox only.** Call this endpoint against the sandbox host `https://api-dev.raincards.xyz/v1`.",
+        "operationId": "simulateTransactionRefund",
+        "parameters": [
+          {
+            "name": "transactionId",
+            "in": "path",
+            "description": "The ID of the transaction to refund",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Refund request",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateRefundRequest"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulateTransactionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Transaction is not yet settled, no card associated with the transaction, or the card has no processor ID"
+          },
+          "404": {
+            "description": "Simulation access is not enabled for your tenant, or the transaction does not exist"
+          },
+          "500": {
+            "description": "Invalid currency or unhandled error during simulation"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/simulate/payment-routes": {
+      "post": {
+        "tags": [
+          "simulate"
+        ],
+        "summary": "Simulate a payment route",
+        "description": "Triggers a transfer transaction against a configured payment route, exactly as if a real deposit had triggered it. Use this to test the transfer and webhook lifecycle end-to-end.\n\nWorks for both USD onramps (ACH/wire → crypto) and USD offramps (crypto → ACH/wire).\n\n**Sandbox only.** Call this endpoint against the sandbox host `https://api-dev.raincards.xyz/v1`.",
+        "operationId": "simulatePaymentRoute",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional idempotency/correlation key (1-64 chars). If omitted, each call produces a new simulation.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Payment route simulation request",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulatePaymentRouteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "USD payment route simulation accepted for asynchronous processing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatePaymentRouteAsyncResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body — missing required fields or malformed amount"
+          },
+          "404": {
+            "description": "The paymentRouteId doesn't exist or doesn't belong to your tenant"
+          },
+          "422": {
+            "description": "The payment route exists but is not eligible for simulation (missing required configuration)"
+          },
+          "500": {
+            "description": "Unhandled error during simulation"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/simulate/collateral/fund": {
+      "post": {
+        "tags": [
+          "simulate"
+        ],
+        "summary": "Simulate collateral funding",
+        "description": "Triggers a collateral deposit to a smart contract, exactly as if a real on-chain transfer had occurred. Use this to test your collateral webhook handling and balance updates without executing actual blockchain transactions.\n\n**Sandbox only.** Call this endpoint against the sandbox host `https://api-dev.raincards.xyz/v1`.",
+        "operationId": "simulateCollateralFund",
+        "requestBody": {
+          "description": "Collateral funding simulation request",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateCollateralFundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulateCollateralFundResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body — missing required fields, unsupported currency, or negative amount"
+          },
+          "404": {
+            "description": "Simulation access is not enabled for your tenant, or the contract does not exist or belong to your tenant"
+          },
+          "422": {
+            "description": "The contract's chain is not supported, or rUSD is not available on the contract's chain"
+          },
+          "500": {
+            "description": "Unhandled error during simulation"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "cursorParam": {
+        "name": "cursor",
+        "in": "query",
+        "description": "The id of the resource after which to start fetching",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "limitParam": {
+        "name": "limit",
+        "in": "query",
+        "description": "The number of resources to fetch",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        }
+      }
+    },
+    "schemas": {
+      "SimulateAuthorizeRequest": {
+        "type": "object",
+        "required": [
+          "cardId",
+          "amount",
+          "currency",
+          "merchantName",
+          "merchantCategoryCode"
+        ],
+        "properties": {
+          "cardId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The Rain card ID to authorize against. Must belong to the calling tenant."
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The transaction amount in cents (merchant currency). Must be a positive integer."
+          },
+          "currency": {
+            "type": "string",
+            "description": "The merchant currency code. Only `USD` is supported.",
+            "enum": [
+              "USD"
+            ]
+          },
+          "merchantName": {
+            "type": "string",
+            "description": "The merchant name."
+          },
+          "merchantCategoryCode": {
+            "type": "string",
+            "description": "The merchant category code (MCC). For example, 5814 for fast food restaurants."
+          },
+          "declineReason": {
+            "type": "string",
+            "description": "Simulate a declined authorization.",
+            "enum": [
+              "account_credit_limit_exceeded",
+              "card_locked",
+              "card_canceled",
+              "card_not_activated",
+              "blocked_mcc",
+              "blocked_merchant",
+              "balance_inquiry_not_permitted",
+              "expiry_mismatch",
+              "cvv_mismatch",
+              "invalid_pin",
+              "restricted_country"
+            ]
+          }
+        }
+      },
+      "SimulateSettleRequest": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The settlement amount in cents (merchant currency). If omitted, settles for the original authorization amount."
+          }
+        }
+      },
+      "SimulateReverseRequest": {
+        "type": "object",
+        "properties": {
+          "newAmount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The remaining authorized amount in cents after the reversal. Omit for a full reversal."
+          }
+        }
+      },
+      "SimulateRefundRequest": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The refund amount in cents (merchant currency). If omitted, refunds the full settlement amount."
+          }
+        }
+      },
+      "SimulateTransactionResponse": {
+        "type": "object",
+        "required": [
+          "transactionId",
+          "status"
+        ],
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The transaction ID."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "authorized",
+              "declined",
+              "settled"
+            ],
+            "description": "The transaction status."
+          },
+          "declinedReason": {
+            "type": "string",
+            "description": "Present when status is declined. The reason for the decline."
+          },
+          "completionReason": {
+            "type": "string",
+            "enum": [
+              "SETTLEMENT",
+              "REFUND"
+            ],
+            "description": "Present when status is settled. Either SETTLEMENT or REFUND."
+          }
+        }
+      },
+      "SimulatePaymentRouteRequest": {
+        "type": "object",
+        "required": [
+          "paymentRouteId",
+          "amount"
+        ],
+        "properties": {
+          "paymentRouteId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The Rain payment route ID to simulate. Must belong to the calling tenant."
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]+)?$",
+            "description": "The source-currency amount to simulate, as a positive decimal string in major units (for example, 100 or 1500.50)."
+          }
+        }
+      },
+      "SimulatePaymentRouteAsyncResponse": {
+        "type": "object",
+        "required": [
+          "simulationId",
+          "flow",
+          "status",
+          "provider"
+        ],
+        "properties": {
+          "simulationId": {
+            "type": "string",
+            "description": "Identifier for tracking the simulation."
+          },
+          "flow": {
+            "type": "string",
+            "enum": [
+              "usd_onramp",
+              "usd_offramp"
+            ],
+            "description": "The simulation flow type."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted"
+            ],
+            "description": "Always accepted for successful submissions."
+          },
+          "provider": {
+            "type": "object",
+            "description": "Provider-specific identifiers for the simulated deposits.",
+            "properties": {
+              "accountProviderDepositId": {
+                "type": "string",
+                "description": "The account provider's deposit identifier. Present only for onramp flows."
+              },
+              "minterDepositId": {
+                "type": "string",
+                "description": "The minter's deposit identifier. Present only for offramp flows."
+              }
+            }
+          }
+        }
+      },
+      "SimulateCollateralFundRequest": {
+        "type": "object",
+        "required": [
+          "contractId",
+          "currency",
+          "amount"
+        ],
+        "properties": {
+          "contractId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The collateral contract ID to fund. Must belong to your tenant or be an operator-owned contract for your tenant."
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "rusd"
+            ],
+            "description": "The currency to simulate. Currently only rusd is supported."
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The amount in cents (USD minor units). For example, 10000 represents $100.00."
+          }
+        }
+      },
+      "SimulateCollateralFundResponse": {
+        "type": "object",
+        "required": [
+          "transactionId"
+        ],
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A correlation ID for the simulation request."
+          }
+        }
+      },
+      "IssuingCard": {
+        "type": "object",
+        "required": [
+          "id",
+          "companyId",
+          "userId",
+          "type",
+          "status",
+          "last4",
+          "expirationMonth",
+          "expirationYear"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "physical",
+              "virtual"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/IssuingCardStatus"
+          },
+          "limit": {
+            "$ref": "#/components/schemas/IssuingCardLimit"
+          },
+          "configuration": {
+            "type": "object",
+            "description": "Informational labels describing the card. Each field is omitted when it cannot be resolved.",
+            "properties": {
+              "scheme": {
+                "type": "string",
+                "enum": [
+                  "visa"
+                ],
+                "description": "The card network scheme."
+              },
+              "rail": {
+                "type": "string",
+                "enum": [
+                  "credit",
+                  "debit",
+                  "prepaid"
+                ],
+                "description": "The payment rail the card runs on."
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "usd"
+                ],
+                "description": "The currency in which the card is denominated, as a lowercase currency code (`usd`)."
+              }
+            }
+          },
+          "last4": {
+            "type": "string"
+          },
+          "expirationMonth": {
+            "type": "string"
+          },
+          "expirationYear": {
+            "type": "string"
+          },
+          "tokenWallets": {
+            "type": "array",
+            "description": "The digital wallets that the card is currently tokenized into (its active push-provisioned wallets). Each entry is a wallet name, such as `\"Apple\"` (Apple Pay), `\"Google Pay\"`, `\"Samsung Pay\"`, `\"Garmin Pay\"`, `\"Fitbit Pay\"`, or `\"Fidesmo Pay\"`. Active wallet reporting is enabled per account and is off by default; unless it is enabled for your account, this array is always empty. When enabled, it is populated when you retrieve a single card by its ID, and is empty when the card has no active wallet tokenizations. It may be empty on the list-cards endpoint. Because the field is empty by default, an empty array does not by itself mean the card has no active wallet tokens.",
+            "items": {
+              "type": "string",
+              "description": "The name of a digital wallet the card is currently tokenized into"
+            },
+            "example": [
+              "Apple",
+              "Google Pay"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the card was created"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the card was last updated"
+          }
+        }
+      },
+      "IssuingCardLimit": {
+        "type": "object",
+        "required": [
+          "amount",
+          "frequency"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer"
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "per24HourPeriod",
+              "per7DayPeriod",
+              "per30DayPeriod",
+              "perYearPeriod",
+              "allTime",
+              "perAuthorization"
+            ]
+          }
+        }
+      },
+      "IssuingCardStatus": {
+        "type": "string",
+        "enum": [
+          "notActivated",
+          "active",
+          "locked",
+          "canceled"
+        ]
+      },
+      "EvmOrSolanaWalletAddress": {
+        "type": "string",
+        "pattern": "^(0x[0-9a-fA-F]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$"
+      },
+      "EvmOrSolanaTransactionHash": {
+        "type": "string",
+        "pattern": "^(0x[0-9a-fA-F]{64}|[1-9A-HJ-NP-Za-km-z]{64,128})$"
+      },
+      "IssuingTransaction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "type",
+              "spend"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The id of the transaction"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "spend"
+                ],
+                "description": "The type of transaction"
+              },
+              "spend": {
+                "type": "object",
+                "description": "The spend transaction",
+                "required": [
+                  "amount",
+                  "currency",
+                  "receipt",
+                  "merchantName",
+                  "merchantCategory",
+                  "merchantCategoryCode",
+                  "cardId",
+                  "cardType",
+                  "userId",
+                  "userFirstName",
+                  "userEmail",
+                  "status",
+                  "authorizedAt"
+                ],
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "description": "The amount of the transaction, in cents"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "The currency of the transaction. Always `USD`.",
+                    "enum": [
+                      "USD"
+                    ]
+                  },
+                  "authorizedAmount": {
+                    "type": "integer",
+                    "description": "The authorized amount of the transaction, in cents"
+                  },
+                  "authorizationMethod": {
+                    "type": "string",
+                    "description": "The method of authorization"
+                  },
+                  "memo": {
+                    "type": "string",
+                    "description": "The memo of the transaction"
+                  },
+                  "receipt": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Whether the transaction has a receipt"
+                  },
+                  "merchantName": {
+                    "type": "string",
+                    "description": "The name of the merchant"
+                  },
+                  "merchantCategory": {
+                    "type": "string",
+                    "description": "The category of the merchant"
+                  },
+                  "merchantCategoryCode": {
+                    "type": "string",
+                    "description": "The category code of the merchant"
+                  },
+                  "merchantId": {
+                    "type": "string",
+                    "description": "A unique identifier composed of concatenated merchant identification fields"
+                  },
+                  "enrichedMerchantIcon": {
+                    "type": "string",
+                    "description": "The enriched icon of the merchant"
+                  },
+                  "enrichedMerchantName": {
+                    "type": "string",
+                    "description": "The enriched name of the merchant"
+                  },
+                  "enrichedMerchantCategory": {
+                    "type": "string",
+                    "description": "The enriched category of the merchant"
+                  },
+                  "cardId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of the card that the transaction was made on"
+                  },
+                  "cardType": {
+                    "type": "string",
+                    "enum": [
+                      "physical",
+                      "virtual"
+                    ],
+                    "description": "The type of card that the transaction was made on"
+                  },
+                  "companyId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of the company that the transaction was made under"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of the user that made the transaction"
+                  },
+                  "userFirstName": {
+                    "type": "string",
+                    "description": "The first name of the user that made the transaction"
+                  },
+                  "userLastName": {
+                    "type": "string",
+                    "description": "The last name of the user that made the transaction"
+                  },
+                  "userEmail": {
+                    "type": "string",
+                    "description": "The email of the user that made the transaction"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "pending",
+                      "reversed",
+                      "declined",
+                      "completed"
+                    ],
+                    "description": "The status of the transaction"
+                  },
+                  "declinedReason": {
+                    "type": "string",
+                    "description": "The reason the transaction was declined"
+                  },
+                  "authorizedAt": {
+                    "type": "string",
+                    "description": "The time that the transaction was authorized"
+                  },
+                  "postedAt": {
+                    "type": "string",
+                    "description": "The time that the transaction was posted"
+                  },
+                  "isForcePosted": {
+                    "type": "boolean",
+                    "description": "Indicates whether this transaction was force posted (settled without a prior authorization)"
+                  },
+                  "closedAuthorizationTransactionId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "For force-posted transactions with a prior authorization, the ID of the original closed authorization transaction"
+                  },
+                  "refundMethod": {
+                    "type": "string",
+                    "enum": [
+                      "onchain_refund",
+                      "spending_credit"
+                    ],
+                    "description": "Indicates how the transaction was refunded. Present only for refund transactions."
+                  },
+                  "referenceInfo": {
+                    "type": "object",
+                    "description": "Blockchain reference details for on-chain refunds. Present only when refundMethod is onchain_refund and the on-chain transaction has settled.",
+                    "required": [
+                      "reference",
+                      "rail"
+                    ],
+                    "properties": {
+                      "reference": {
+                        "type": "string",
+                        "description": "The on-chain transaction hash"
+                      },
+                      "rail": {
+                        "type": "string",
+                        "description": "The chain identifier (e.g., evm:1, evm:137)"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "type",
+              "collateral"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The id of the transaction"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "collateral"
+                ]
+              },
+              "collateral": {
+                "type": "object",
+                "description": "The collateral transaction",
+                "required": [
+                  "amount",
+                  "currency",
+                  "chainId",
+                  "walletAddress",
+                  "transactionHash"
+                ],
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "description": "The amount of the transaction, in cents"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "The currency of the transaction. Always `USD`.",
+                    "enum": [
+                      "USD"
+                    ]
+                  },
+                  "memo": {
+                    "type": "string",
+                    "description": "The memo of the transaction"
+                  },
+                  "chainId": {
+                    "type": "integer",
+                    "description": "The chain id - as a parsed base-10 number - that the transaction is on"
+                  },
+                  "walletAddress": {
+                    "$ref": "#/components/schemas/EvmOrSolanaWalletAddress",
+                    "description": "The wallet address the collateral was added from"
+                  },
+                  "transactionHash": {
+                    "$ref": "#/components/schemas/EvmOrSolanaTransactionHash",
+                    "description": "The hash of the collateral transaction"
+                  },
+                  "companyId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of the company that the transaction was made under"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of the user that the transaction was made under"
+                  },
+                  "postedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "The time that the transaction was posted"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "type",
+              "payment"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The id of the transaction"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "payment"
+                ]
+              },
+              "payment": {
+                "type": "object",
+                "description": "The payment transaction",
+                "required": [
+                  "amount",
+                  "currency",
+                  "status"
+                ],
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "description": "The amount of the transaction, in cents"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "The currency of the transaction. Always `USD`.",
+                    "enum": [
+                      "USD"
+                    ]
+                  },
+                  "memo": {
+                    "type": "string",
+                    "description": "The memo of the transaction"
+                  },
+                  "chainId": {
+                    "type": "integer",
+                    "description": "The chain id - as a parsed base-10 number - that the transaction is on"
+                  },
+                  "walletAddress": {
+                    "$ref": "#/components/schemas/EvmOrSolanaWalletAddress",
+                    "description": "The wallet address the payment was made from"
+                  },
+                  "transactionHash": {
+                    "$ref": "#/components/schemas/EvmOrSolanaTransactionHash",
+                    "description": "The hash of the payment transaction"
+                  },
+                  "companyId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of the company that the transaction was made under"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of the user that the transaction was made under"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "pending",
+                      "completed"
+                    ],
+                    "description": "The status of the transaction"
+                  },
+                  "postedAt": {
+                    "type": "string",
+                    "description": "The time that the transaction was posted"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "type",
+              "fee"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The id of the transaction"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "fee"
+                ]
+              },
+              "fee": {
+                "type": "object",
+                "description": "The fee transaction",
+                "required": [
+                  "amount",
+                  "currency",
+                  "status"
+                ],
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "description": "The amount of the fee, in cents"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "The currency of the transaction. Always `USD`.",
+                    "enum": [
+                      "USD"
+                    ]
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "The description of the fee"
+                  },
+                  "companyId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of the company that the fee was charged to"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of the user that the fee was charged to"
+                  },
+                  "postedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "The time that the fee was posted"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "type",
+              "adjustment"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The id of the transaction"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "adjustment"
+                ],
+                "description": "The type of transaction"
+              },
+              "adjustment": {
+                "type": "object",
+                "description": "The adjustment transaction",
+                "required": [
+                  "amount",
+                  "description",
+                  "postedAt"
+                ],
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "description": "The amount of the adjustment, in cents"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "The currency of the transaction. Always `USD`.",
+                    "enum": [
+                      "USD"
+                    ]
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "The description of the adjustment"
+                  },
+                  "companyId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of the company that the adjustment was made under"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of the user that the adjustment was made under"
+                  },
+                  "postedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "The time that the adjustment was posted"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "type",
+              "transfer"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The id of the transaction"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "transfer"
+                ]
+              },
+              "transfer": {
+                "$ref": "#/components/schemas/TransferDetails"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "type",
+              "verification"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The id of the transaction"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "verification"
+                ]
+              },
+              "verification": {
+                "type": "object",
+                "description": "The verification transaction. A $0 account-verification authorization that carries card and cardholder identity, merchant details, and the authorization time — it has no amount (always 0) and never settles, so there is no postedAt.",
+                "required": [
+                  "cardId",
+                  "cardType",
+                  "userId",
+                  "userFirstName",
+                  "userEmail",
+                  "merchantName",
+                  "merchantCity",
+                  "merchantCountry",
+                  "merchantCategory",
+                  "merchantCategoryCode",
+                  "authorizedAt"
+                ],
+                "properties": {
+                  "cardId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of the card that the verification was made on"
+                  },
+                  "cardType": {
+                    "type": "string",
+                    "enum": [
+                      "physical",
+                      "virtual"
+                    ],
+                    "description": "The type of card that the verification was made on"
+                  },
+                  "companyId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of the company that the transaction was made under. Present only for corporate accounts."
+                  },
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of the cardholder"
+                  },
+                  "userFirstName": {
+                    "type": "string",
+                    "description": "The first name of the cardholder"
+                  },
+                  "userLastName": {
+                    "type": "string",
+                    "description": "The last name of the cardholder"
+                  },
+                  "userEmail": {
+                    "type": "string",
+                    "description": "The email of the cardholder"
+                  },
+                  "merchantName": {
+                    "type": "string",
+                    "description": "The name of the merchant"
+                  },
+                  "merchantCity": {
+                    "type": "string",
+                    "description": "The city of the merchant"
+                  },
+                  "merchantCountry": {
+                    "type": "string",
+                    "description": "The country of the merchant"
+                  },
+                  "merchantCategory": {
+                    "type": "string",
+                    "description": "The category of the merchant"
+                  },
+                  "merchantCategoryCode": {
+                    "type": "string",
+                    "description": "The category code of the merchant"
+                  },
+                  "authorizedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "The time that the verification was authorized"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": [
+          "statusCode",
+          "error"
+        ],
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "description": "Status code indicating the request failed"
+          },
+          "error": {
+            "type": "string",
+            "description": "Error type name, e.g. 'NotFoundError', 'BadRequestError', 'InternalServerError'"
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable error message describing what went wrong"
+          }
+        }
+      },
+      "AutomationCryptoRail": {
+        "type": "string",
+        "enum": [
+          "ethereum",
+          "polygon",
+          "optimism",
+          "arbitrum",
+          "avalanche",
+          "base",
+          "celo",
+          "solana"
+        ],
+        "description": "Supported blockchain networks for crypto operations"
+      },
+      "AutomationFiatRail": {
+        "type": "string",
+        "enum": [
+          "ach",
+          "wire"
+        ],
+        "description": "Supported fiat payment rails"
+      },
+      "AutomationCryptoCurrency": {
+        "type": "string",
+        "enum": [
+          "usdc",
+          "rusd"
+        ],
+        "description": "Supported cryptocurrencies"
+      },
+      "AutomationFiatCurrency": {
+        "type": "string",
+        "enum": [
+          "usd"
+        ],
+        "description": "Supported fiat currencies"
+      },
+      "AutomationStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "frozen",
+          "deleted"
+        ],
+        "description": "Status of the automation"
+      },
+      "PaymentRouteStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "frozen",
+          "deleted"
+        ],
+        "description": "Status of the payment route"
+      },
+      "AutomationSource": {
+        "oneOf": [
+          {
+            "title": "Crypto Source",
+            "type": "object",
+            "description": "Crypto source configuration",
+            "required": [
+              "currency",
+              "rail"
+            ],
+            "properties": {
+              "currency": {
+                "$ref": "#/components/schemas/AutomationCryptoCurrency"
+              },
+              "rail": {
+                "$ref": "#/components/schemas/AutomationCryptoRail"
+              }
+            }
+          },
+          {
+            "title": "Fiat Source",
+            "type": "object",
+            "description": "Fiat source configuration",
+            "required": [
+              "currency",
+              "rail"
+            ],
+            "properties": {
+              "currency": {
+                "$ref": "#/components/schemas/AutomationFiatCurrency"
+              },
+              "rail": {
+                "$ref": "#/components/schemas/AutomationFiatRail"
+              }
+            }
+          }
+        ]
+      },
+      "AutomationOnchainAddress": {
+        "type": "object",
+        "required": [
+          "type",
+          "address"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "onchain"
+            ]
+          },
+          "address": {
+            "type": "string",
+            "description": "The blockchain address"
+          }
+        }
+      },
+      "AutomationPaymentAccountAddress": {
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "paymentAccount"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The payment account ID"
+          }
+        }
+      },
+      "AutomationDestination": {
+        "oneOf": [
+          {
+            "title": "Onchain Destination",
+            "type": "object",
+            "description": "Onchain destination with direct address",
+            "required": [
+              "currency",
+              "rail",
+              "address"
+            ],
+            "properties": {
+              "currency": {
+                "$ref": "#/components/schemas/AutomationCryptoCurrency"
+              },
+              "rail": {
+                "$ref": "#/components/schemas/AutomationCryptoRail"
+              },
+              "address": {
+                "$ref": "#/components/schemas/AutomationOnchainAddress"
+              }
+            }
+          },
+          {
+            "title": "Fiat Destination",
+            "type": "object",
+            "description": "Fiat destination via payment account",
+            "required": [
+              "currency",
+              "rail",
+              "address"
+            ],
+            "properties": {
+              "currency": {
+                "$ref": "#/components/schemas/AutomationFiatCurrency"
+              },
+              "rail": {
+                "$ref": "#/components/schemas/AutomationFiatRail"
+              },
+              "address": {
+                "$ref": "#/components/schemas/AutomationPaymentAccountAddress"
+              },
+              "referenceId": {
+                "type": "string",
+                "description": "Optional reference ID for the fiat transfer"
+              }
+            }
+          }
+        ]
+      },
+      "AutomationFiatDepositAddress": {
+        "title": "Fiat Deposit Address",
+        "type": "object",
+        "required": [
+          "type",
+          "beneficiaryName",
+          "beneficiaryAddress",
+          "beneficiaryBankName",
+          "beneficiaryBankAddress",
+          "accountNumber",
+          "routingNumber"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "fiat"
+            ]
+          },
+          "beneficiaryName": {
+            "type": "string",
+            "description": "Name of the beneficiary"
+          },
+          "beneficiaryAddress": {
+            "type": "string",
+            "description": "Address of the beneficiary"
+          },
+          "beneficiaryBankName": {
+            "type": "string",
+            "description": "Name of the beneficiary's bank"
+          },
+          "beneficiaryBankAddress": {
+            "type": "string",
+            "description": "Address of the beneficiary's bank"
+          },
+          "accountNumber": {
+            "type": "string",
+            "description": "Bank account number"
+          },
+          "routingNumber": {
+            "type": "string",
+            "description": "Bank routing number"
+          },
+          "transferMessage": {
+            "type": "string",
+            "description": "Message to include with the transfer"
+          }
+        }
+      },
+      "AutomationOnchainDepositAddress": {
+        "title": "Onchain Deposit Address",
+        "type": "object",
+        "required": [
+          "type",
+          "address"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "onchain"
+            ]
+          },
+          "address": {
+            "type": "string",
+            "description": "The blockchain deposit address"
+          }
+        }
+      },
+      "CreateAutomationBody": {
+        "type": "object",
+        "required": [
+          "source",
+          "destination"
+        ],
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "User ID (for individual teams; provide either userId or companyId)"
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Company ID (for company teams; provide either userId or companyId)"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AutomationSource"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/AutomationDestination"
+          },
+          "refundAddress": {
+            "type": "string",
+            "description": "The address to refund funds to. Required when `source` is a crypto rail.",
+            "pattern": "^(0x[a-fA-F0-9]{40}|T[1-9A-HJ-NP-Za-km-z]{31,43}|[1-9A-HJ-NP-Za-km-z]{32,44}|[GC][A-Z2-7]{55}|M[A-Z2-7]{68})$"
+          },
+          "senderFees": {
+            "type": "array",
+            "description": "Optional array of sender fee configurations. Each fee is applied to transfers processed by this automation. Requires sender fees to be enabled for your account.",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "amount"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "flat",
+                    "variable"
+                  ],
+                  "description": "The type of fee. `flat` is a fixed amount in the source currency. `variable` is a percentage of the source amount."
+                },
+                "amount": {
+                  "type": "string",
+                  "description": "The fee amount. For `flat` fees, this is the amount in the source currency (e.g., `1.00` for $1.00). For `variable` fees, this is a percentage (e.g., `2.5` for 2.5%)."
+                }
+              }
+            }
+          },
+          "developerFees": {
+            "type": "array",
+            "deprecated": true,
+            "description": "Deprecated: use `senderFees` instead. Still accepted for backward compatibility. If both are provided, `senderFees` takes precedence.",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "amount"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "flat",
+                    "variable"
+                  ],
+                  "description": "The type of fee. `flat` is a fixed amount in the source currency. `variable` is a percentage of the source amount."
+                },
+                "amount": {
+                  "type": "string",
+                  "description": "The fee amount. For `flat` fees, this is the amount in the source currency (e.g., `1.00` for $1.00). For `variable` fees, this is a percentage (e.g., `2.5` for 2.5%)."
+                }
+              }
+            }
+          }
+        }
+      },
+      "UpdatePaymentRouteBody": {
+        "type": "object",
+        "properties": {
+          "transferMessage": {
+            "type": "string",
+            "maxLength": 23,
+            "description": "The memo stamped on transactions processed by this payment route."
+          },
+          "refundAddress": {
+            "type": "string",
+            "description": "The onchain address where funds are returned if a transaction cannot be completed. Applies to crypto-source (offramp) payment routes only.",
+            "pattern": "^(0x[a-fA-F0-9]{40}|T[1-9A-HJ-NP-Za-km-z]{31,43}|[1-9A-HJ-NP-Za-km-z]{32,44}|[GC][A-Z2-7]{55}|M[A-Z2-7]{68})$"
+          },
+          "senderFees": {
+            "type": "array",
+            "description": "Optional array of sender fee configurations. Each fee is applied to transfers processed by this payment route. Requires sender fees to be enabled for your account.",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "amount"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "flat",
+                    "variable"
+                  ],
+                  "description": "The type of fee. `flat` is a fixed amount in the source currency. `variable` is a percentage of the source amount."
+                },
+                "amount": {
+                  "type": "string",
+                  "description": "The fee amount. For `flat` fees, this is the amount in the source currency (e.g., `1.00` for $1.00). For `variable` fees, this is a percentage (e.g., `2.5` for 2.5%)."
+                }
+              }
+            }
+          },
+          "developerFees": {
+            "type": "array",
+            "deprecated": true,
+            "description": "Deprecated: use `senderFees` instead. Still accepted for backward compatibility. If both are provided, `senderFees` takes precedence.",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "amount"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "flat",
+                    "variable"
+                  ],
+                  "description": "The type of fee. `flat` is a fixed amount in the source currency. `variable` is a percentage of the source amount."
+                },
+                "amount": {
+                  "type": "string",
+                  "description": "The fee amount. For `flat` fees, this is the amount in the source currency (e.g., `1.00` for $1.00). For `variable` fees, this is a percentage (e.g., `2.5` for 2.5%)."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Automation": {
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "destination",
+          "status",
+          "depositAddress",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The unique identifier of the automation"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "User ID (present for individual teams; omit for company teams)"
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Company ID (present for company teams; omit for individual teams)"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AutomationStatus"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AutomationSource"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/AutomationDestination"
+          },
+          "depositAddress": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AutomationFiatDepositAddress"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationOnchainDepositAddress"
+              }
+            ],
+            "description": "The deposit address for funds to be sent to this automation"
+          },
+          "refundAddress": {
+            "type": "string",
+            "description": "The onchain address where funds are returned if a transaction cannot be completed. Present when the source is a crypto rail."
+          },
+          "senderFees": {
+            "type": "array",
+            "description": "Array of sender fee configurations for this automation. Present when sender fees are configured.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "flat",
+                    "variable"
+                  ],
+                  "description": "The type of fee"
+                },
+                "amount": {
+                  "type": "string",
+                  "description": "The fee amount"
+                }
+              }
+            }
+          },
+          "developerFees": {
+            "type": "array",
+            "deprecated": true,
+            "description": "Deprecated: use `senderFees` instead. Returns the same values as `senderFees` for backward compatibility.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "flat",
+                    "variable"
+                  ],
+                  "description": "The type of fee"
+                },
+                "amount": {
+                  "type": "string",
+                  "description": "The fee amount"
+                }
+              }
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the automation was created"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the automation was last updated"
+          }
+        }
+      },
+      "PaymentRoute": {
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "destination",
+          "status",
+          "depositAddress",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The unique identifier of the payment route"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "User ID (present for individual teams; omit for company teams)"
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Company ID (present for company teams; omit for individual teams)"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PaymentRouteStatus"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AutomationSource"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/AutomationDestination"
+          },
+          "depositAddress": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AutomationFiatDepositAddress"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationOnchainDepositAddress"
+              }
+            ],
+            "description": "The deposit address for funds to be sent to this payment route"
+          },
+          "refundAddress": {
+            "type": "string",
+            "description": "The onchain address where funds are returned if a transaction cannot be completed. Present when the source is a crypto rail."
+          },
+          "senderFees": {
+            "type": "array",
+            "description": "Array of sender fee configurations for this payment route. Present when sender fees are configured.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "flat",
+                    "variable"
+                  ],
+                  "description": "The type of fee"
+                },
+                "amount": {
+                  "type": "string",
+                  "description": "The fee amount"
+                }
+              }
+            }
+          },
+          "developerFees": {
+            "type": "array",
+            "deprecated": true,
+            "description": "Deprecated: use `senderFees` instead. Returns the same values as `senderFees` for backward compatibility.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "flat",
+                    "variable"
+                  ],
+                  "description": "The type of fee"
+                },
+                "amount": {
+                  "type": "string",
+                  "description": "The fee amount"
+                }
+              }
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the payment route was created"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the payment route was last updated"
+          }
+        }
+      },
+      "AutomationsResponse": {
+        "type": "object",
+        "properties": {
+          "paymentRoutes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentRoute"
+            },
+            "description": "List of payment routes"
+          },
+          "automations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Automation"
+            },
+            "deprecated": true,
+            "description": "Deprecated. Use `paymentRoutes` instead. This field returns identical data and will be removed in a future release."
+          }
+        }
+      },
+      "PaymentAccountPhysicalAddress": {
+        "type": "object",
+        "required": [
+          "addressLine1",
+          "city",
+          "region",
+          "postalCode",
+          "countryCode"
+        ],
+        "properties": {
+          "addressLine1": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "First line of the address"
+          },
+          "addressLine2": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Second line of the address"
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "City"
+          },
+          "region": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "State or region"
+          },
+          "postalCode": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Postal or ZIP code"
+          },
+          "countryCode": {
+            "type": "string",
+            "maxLength": 2,
+            "description": "Two-letter country code"
+          }
+        }
+      },
+      "PaymentAccountExternalFiatAccount": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "nickname",
+          "externalFiatAccount",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The unique identifier of the payment account",
+            "readOnly": true
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "User ID (present for individual teams; omit for company teams)"
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Company ID (present for company teams; omit for individual teams)"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "externalFiatAccount"
+            ]
+          },
+          "nickname": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "A friendly name for this payment account"
+          },
+          "externalFiatAccount": {
+            "type": "object",
+            "required": [
+              "currency",
+              "rail",
+              "thirdParty",
+              "beneficiaryFirstName",
+              "beneficiaryLastName",
+              "beneficiaryBusinessName",
+              "beneficiaryType",
+              "beneficiaryAddress",
+              "bankName",
+              "bankAddress",
+              "accountNumber",
+              "routingNumber",
+              "bankAccountType"
+            ],
+            "properties": {
+              "currency": {
+                "$ref": "#/components/schemas/AutomationFiatCurrency"
+              },
+              "rail": {
+                "$ref": "#/components/schemas/AutomationFiatRail",
+                "description": "The supported rail for this account"
+              },
+              "thirdParty": {
+                "type": "boolean",
+                "description": "Whether this is a third-party account"
+              },
+              "beneficiaryFirstName": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "FirstName of the account beneficiary"
+              },
+              "beneficiaryLastName": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "LastName of the account beneficiary"
+              },
+              "beneficiaryBusinessName": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "Business Name of the account beneficiary"
+              },
+              "beneficiaryType": {
+                "type": "string",
+                "enum": [
+                  "individual",
+                  "business"
+                ],
+                "description": "Type of beneficiary"
+              },
+              "beneficiaryAddress": {
+                "$ref": "#/components/schemas/PaymentAccountPhysicalAddress"
+              },
+              "bankName": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "Name of the bank"
+              },
+              "bankAddress": {
+                "$ref": "#/components/schemas/PaymentAccountPhysicalAddress"
+              },
+              "accountNumber": {
+                "type": "string",
+                "minLength": 4,
+                "maxLength": 17,
+                "pattern": "^\\d{4,17}$",
+                "description": "Bank account number"
+              },
+              "routingNumber": {
+                "type": "string",
+                "minLength": 9,
+                "maxLength": 9,
+                "pattern": "^\\d{9}$",
+                "description": "Bank routing number"
+              },
+              "bankAccountType": {
+                "type": "string",
+                "enum": [
+                  "checking",
+                  "savings"
+                ],
+                "description": "The type of bank account"
+              }
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the payment account was created",
+            "readOnly": true
+          }
+        }
+      },
+      "PaymentAccount": {
+        "$ref": "#/components/schemas/PaymentAccountExternalFiatAccount"
+      },
+      "PaymentAccountExternalFiatAccountCreateRequest": {
+        "type": "object",
+        "required": [
+          "type",
+          "nickname",
+          "externalFiatAccount"
+        ],
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "User ID (for individual teams; provide either userId or companyId)"
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Company ID (for company teams; provide either userId or companyId)"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "externalFiatAccount"
+            ]
+          },
+          "nickname": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "A friendly name for this payment account"
+          },
+          "externalFiatAccount": {
+            "$ref": "#/components/schemas/PaymentAccountExternalFiatAccountDetails"
+          }
+        }
+      },
+      "IndividualBeneficiaryDetails": {
+        "title": "Individual Beneficiary Details",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PaymentAccountExternalFiatAccountDetails"
+          },
+          {
+            "type": "object",
+            "required": [
+              "beneficiaryFirstName",
+              "beneficiaryLastName"
+            ],
+            "properties": {
+              "beneficiaryType": {
+                "type": "string",
+                "enum": [
+                  "individual"
+                ]
+              },
+              "beneficiaryFirstName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "beneficiaryLastName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              }
+            }
+          }
+        ]
+      },
+      "BusinessBeneficiaryDetails": {
+        "title": "Business Beneficiary Details",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PaymentAccountExternalFiatAccountDetails"
+          },
+          {
+            "type": "object",
+            "required": [
+              "beneficiaryBusinessName"
+            ],
+            "properties": {
+              "beneficiaryType": {
+                "type": "string",
+                "enum": [
+                  "business"
+                ]
+              },
+              "beneficiaryBusinessName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              }
+            }
+          }
+        ]
+      },
+      "PaymentAccountExternalFiatAccountDetails": {
+        "type": "object",
+        "required": [
+          "currency",
+          "rail",
+          "thirdParty",
+          "beneficiaryType",
+          "beneficiaryAddress",
+          "bankName",
+          "bankAddress",
+          "accountNumber",
+          "routingNumber",
+          "bankAccountType"
+        ],
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/AutomationFiatCurrency"
+          },
+          "rail": {
+            "$ref": "#/components/schemas/AutomationFiatRail"
+          },
+          "thirdParty": {
+            "type": "boolean",
+            "description": "Whether this is a third-party account"
+          },
+          "beneficiaryType": {
+            "type": "string",
+            "enum": [
+              "individual",
+              "business"
+            ],
+            "description": "Type of beneficiary"
+          },
+          "beneficiaryAddress": {
+            "$ref": "#/components/schemas/PaymentAccountPhysicalAddress"
+          },
+          "bankName": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Name of the bank"
+          },
+          "bankAddress": {
+            "$ref": "#/components/schemas/PaymentAccountPhysicalAddress"
+          },
+          "accountNumber": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 17,
+            "pattern": "^\\d{4,17}$",
+            "description": "Bank account number"
+          },
+          "routingNumber": {
+            "type": "string",
+            "minLength": 9,
+            "maxLength": 9,
+            "pattern": "^\\d{9}$",
+            "description": "Bank routing number"
+          },
+          "bankAccountType": {
+            "type": "string",
+            "enum": [
+              "checking",
+              "savings"
+            ],
+            "description": "The type of bank account"
+          }
+        },
+        "discriminator": {
+          "propertyName": "beneficiaryType",
+          "mapping": {
+            "individual": "#/components/schemas/IndividualBeneficiaryDetails",
+            "business": "#/components/schemas/BusinessBeneficiaryDetails"
+          }
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/IndividualBeneficiaryDetails"
+          },
+          {
+            "$ref": "#/components/schemas/BusinessBeneficiaryDetails"
+          }
+        ]
+      },
+      "PaymentAccountCreateBody": {
+        "$ref": "#/components/schemas/PaymentAccountExternalFiatAccountCreateRequest"
+      },
+      "TransferSource": {
+        "type": "object",
+        "required": [
+          "currency",
+          "rail",
+          "amount"
+        ],
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/CryptoCurrency"
+          },
+          "rail": {
+            "$ref": "#/components/schemas/CryptoRail"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]+)?$",
+            "description": "Amount sent (decimal string)"
+          }
+        }
+      },
+      "TransferDestination": {
+        "oneOf": [
+          {
+            "title": "Onchain Destination",
+            "type": "object",
+            "description": "Onchain destination with direct wallet address",
+            "required": [
+              "currency",
+              "rail",
+              "amount",
+              "address"
+            ],
+            "properties": {
+              "currency": {
+                "$ref": "#/components/schemas/CryptoCurrency"
+              },
+              "rail": {
+                "$ref": "#/components/schemas/CryptoRail"
+              },
+              "amount": {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]+)?$",
+                "description": "Amount to receive (decimal string)"
+              },
+              "address": {
+                "$ref": "#/components/schemas/OnchainAddress"
+              }
+            }
+          },
+          {
+            "title": "Fiat Destination",
+            "type": "object",
+            "description": "Fiat destination via payment account (resolves to PaymentAccountExternalFiatAccount details by id)",
+            "required": [
+              "currency",
+              "rail",
+              "amount",
+              "address"
+            ],
+            "properties": {
+              "currency": {
+                "$ref": "#/components/schemas/FiatCurrency"
+              },
+              "rail": {
+                "$ref": "#/components/schemas/FiatRail"
+              },
+              "amount": {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]+)?$",
+                "description": "Amount to receive (decimal string)"
+              },
+              "address": {
+                "$ref": "#/components/schemas/PaymentAccountAddress"
+              },
+              "referenceId": {
+                "type": "string",
+                "description": "Optional reference ID for the fiat transfer"
+              }
+            }
+          }
+        ]
+      },
+      "TransferStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "awaiting_transfer",
+          "processing",
+          "settled",
+          "failed",
+          "cancelled",
+          "expired",
+          "refunded"
+        ],
+        "description": "Current status of the transfer"
+      },
+      "TransferOnchainDepositAddress": {
+        "type": "object",
+        "required": [
+          "type",
+          "address"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "onchain"
+            ],
+            "description": "Deposit address type"
+          },
+          "address": {
+            "type": "string",
+            "description": "Wallet address to send crypto to"
+          }
+        }
+      },
+      "TransferDetails": {
+        "type": "object",
+        "description": "Transfer details within a transaction response",
+        "required": [
+          "source",
+          "destination",
+          "exchangeRate",
+          "fees",
+          "quoteId",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "expiresAt"
+        ],
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "User ID for consumer accounts. Mutually exclusive with companyId."
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Company ID for corporate accounts. Mutually exclusive with userId."
+          },
+          "source": {
+            "$ref": "#/components/schemas/TransferSource"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/TransferDestination"
+          },
+          "exchangeRate": {
+            "type": "number",
+            "description": "Exchange rate excluding fees"
+          },
+          "fees": {
+            "$ref": "#/components/schemas/FeeDetail"
+          },
+          "quoteId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Quote ID used to create this transfer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TransferStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the transfer was created"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the transfer was last updated"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the transfer expires"
+          },
+          "depositAddress": {
+            "$ref": "#/components/schemas/TransferOnchainDepositAddress"
+          },
+          "transferMessage": {
+            "type": "string",
+            "description": "Optional message for the transfer"
+          }
+        }
+      },
+      "OnchainAddress": {
+        "title": "Onchain Address",
+        "type": "object",
+        "required": [
+          "type",
+          "address"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "onchain"
+            ]
+          },
+          "address": {
+            "type": "string",
+            "description": "The blockchain address. Format depends on rail."
+          }
+        }
+      },
+      "PaymentAccountAddress": {
+        "title": "Payment Account Id",
+        "type": "object",
+        "description": "Reference to a payment account by ID; the account holds `PaymentAccountExternalFiatAccountDetails` (external fiat bank account).",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "paymentAccount"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The payment account ID"
+          }
+        }
+      },
+      "CryptoRail": {
+        "type": "string",
+        "enum": [
+          "ethereum",
+          "polygon",
+          "optimism",
+          "arbitrum",
+          "base",
+          "solana"
+        ],
+        "description": "Supported blockchain networks for crypto operations"
+      },
+      "FiatRail": {
+        "type": "string",
+        "enum": [
+          "ach",
+          "wire"
+        ],
+        "description": "Supported fiat payment rails"
+      },
+      "CryptoCurrency": {
+        "type": "string",
+        "enum": [
+          "usdc",
+          "rusd"
+        ],
+        "description": "Supported cryptocurrencies"
+      },
+      "FiatCurrency": {
+        "type": "string",
+        "enum": [
+          "usd"
+        ],
+        "description": "Supported fiat currencies"
+      },
+      "FeeAmount": {
+        "type": "object",
+        "description": "Fee amount details",
+        "required": [
+          "currency",
+          "amount",
+          "amountUSD"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "Currency the fee was charged in. Always `USD`.",
+            "enum": [
+              "USD"
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]+)?$",
+            "description": "Fee amount in the original currency (decimal string)"
+          },
+          "amountUSD": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]+)?$",
+            "description": "Fee amount computed in USD at time of transfer (decimal string)"
+          }
+        }
+      },
+      "FeeDetail": {
+        "type": "object",
+        "description": "Fee breakdown for a transfer",
+        "properties": {
+          "rainFee": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FeeAmount"
+              }
+            ],
+            "description": "Rain's fee for the transaction, charged to the partner (informational)"
+          },
+          "sender": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FeeAmount"
+              }
+            ],
+            "description": "Sender fee deducted from the end user's sent amount. See [Sender Fees](/docs/sender-fees) for details."
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "name": "Api-Key",
+        "in": "header"
+      },
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "examples": {
+      "AutomationExample": {
+        "value": {
+          "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+          "userId": "11111111-1111-1111-1111-111111111111",
+          "status": "active",
+          "source": {
+            "currency": "usd",
+            "rail": "ach"
+          },
+          "destination": {
+            "currency": "usdc",
+            "rail": "base",
+            "address": {
+              "type": "onchain",
+              "address": "0x1234567890abcdef1234567890abcdef12345678"
+            }
+          },
+          "depositAddress": {
+            "type": "fiat",
+            "beneficiaryName": "RAIN PAYMENTS INC",
+            "beneficiaryAddress": "123 Finance St, New York, NY 10001, US",
+            "beneficiaryBankName": "Partner Bank, N.A.",
+            "beneficiaryBankAddress": "456 Bank Ave, New York, NY 10002, US",
+            "accountNumber": "9876543210",
+            "routingNumber": "021000021",
+            "transferMessage": "REF-A1B2C3D4"
+          },
+          "createdAt": "2025-01-15T10:00:00Z",
+          "updatedAt": "2025-01-15T10:00:00Z"
+        }
+      },
+      "CreateAutomationRequestExample": {
+        "value": {
+          "userId": "11111111-1111-1111-1111-111111111111",
+          "source": {
+            "currency": "usd",
+            "rail": "ach"
+          },
+          "destination": {
+            "currency": "usdc",
+            "rail": "base",
+            "address": {
+              "type": "onchain",
+              "address": "0x1234567890abcdef1234567890abcdef12345678"
+            }
+          }
+        }
+      },
+      "AutomationsListExample": {
+        "value": {
+          "paymentRoutes": [
+            {
+              "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+              "userId": "11111111-1111-1111-1111-111111111111",
+              "status": "active",
+              "source": {
+                "currency": "usd",
+                "rail": "ach"
+              },
+              "destination": {
+                "currency": "usdc",
+                "rail": "base",
+                "address": {
+                  "type": "onchain",
+                  "address": "0x1234567890abcdef1234567890abcdef12345678"
+                }
+              },
+              "depositAddress": {
+                "type": "fiat",
+                "beneficiaryName": "RAIN PAYMENTS INC",
+                "beneficiaryAddress": "123 Finance St, New York, NY 10001, US",
+                "beneficiaryBankName": "Partner Bank, N.A.",
+                "beneficiaryBankAddress": "456 Bank Ave, New York, NY 10002, US",
+                "accountNumber": "9876543210",
+                "routingNumber": "021000021",
+                "transferMessage": "REF-A1B2C3D4"
+              },
+              "createdAt": "2025-01-15T10:00:00Z",
+              "updatedAt": "2025-01-15T10:00:00Z"
+            }
+          ],
+          "automations": [
+            {
+              "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+              "userId": "11111111-1111-1111-1111-111111111111",
+              "status": "active",
+              "source": {
+                "currency": "usd",
+                "rail": "ach"
+              },
+              "destination": {
+                "currency": "usdc",
+                "rail": "base",
+                "address": {
+                  "type": "onchain",
+                  "address": "0x1234567890abcdef1234567890abcdef12345678"
+                }
+              },
+              "depositAddress": {
+                "type": "fiat",
+                "beneficiaryName": "RAIN PAYMENTS INC",
+                "beneficiaryAddress": "123 Finance St, New York, NY 10001, US",
+                "beneficiaryBankName": "Partner Bank, N.A.",
+                "beneficiaryBankAddress": "456 Bank Ave, New York, NY 10002, US",
+                "accountNumber": "9876543210",
+                "routingNumber": "021000021",
+                "transferMessage": "REF-A1B2C3D4"
+              },
+              "createdAt": "2025-01-15T10:00:00Z",
+              "updatedAt": "2025-01-15T10:00:00Z"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

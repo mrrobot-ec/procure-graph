@@ -1,0 +1,1 @@
+"""REST schema unit tests."""

@@ -1,0 +1,119 @@
+---
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend quality gates
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install locked dependencies
+        run: uv sync --frozen
+      - name: Verify lockfile and checkpoint constraint
+        run: |
+          uv lock --check
+          uv run python -c "from importlib.metadata import version; parts=tuple(map(int, version('langgraph-checkpoint').split('.')[:2])); assert (4, 1) <= parts < (5, 0), parts"
+      - name: Ruff
+        run: uv run ruff check src tests ../scripts
+      - name: Ruff format
+        run: uv run ruff format --check src tests ../scripts
+      - name: Mypy strict
+        run: uv run mypy
+      - name: Import architecture contracts
+        run: uv run lint-imports
+      - name: Verify backend source/test mirror
+        run: uv run python ../scripts/check_test_mirror.py
+      - name: Verify typed environment inventory
+        run: uv run python ../scripts/check_env_example.py
+      - name: Pytest with branch coverage
+        run: uv run pytest
+      - name: Dependency vulnerability audit
+        run: uv run pip-audit
+
+  providers-mock:
+    name: Provider mock quality gates
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: providers-mock
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install locked dependencies
+        run: uv sync --frozen
+      - name: Verify lockfile
+        run: uv lock --check
+      - name: Ruff
+        run: uv run ruff check src tests
+      - name: Ruff format
+        run: uv run ruff format --check src tests
+      - name: Mypy strict
+        run: uv run mypy
+      - name: Pytest with branch coverage
+        run: uv run pytest
+      - name: Dependency vulnerability audit
+        run: uv run pip-audit
+
+  frontend:
+    name: Frontend quality gates
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: ESLint
+        run: npm run lint
+      - name: TypeScript
+        run: npx tsc --noEmit
+      - name: Vitest coverage
+        run: npx vitest run --coverage
+
+  playwright:
+    name: Playwright demo journeys
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install browser
+        run: npx playwright install --with-deps chromium
+      - name: Run demo-critical journeys
+        run: npx playwright test

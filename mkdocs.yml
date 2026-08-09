@@ -1,0 +1,84 @@
+site_name: ProcureGraph
+site_description: Autonomous procurement for AI workloads — agents buy evidence before they buy services.
+docs_dir: docs
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: pink
+      accent: pink
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: pink
+      accent: pink
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.sections
+    - navigation.top
+    - toc.follow
+    - content.code.copy
+    - search.suggest
+    - search.highlight
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+plugins:
+  - search
+
+# Only product-facing documentation is published. Internal research notes, the
+# dated build plan, ADR working files, and vendor-sandbox scratch are excluded
+# from the site build entirely.
+exclude_docs: |
+  research/
+  plan/
+  review/
+  presentation/02-demo-script-and-qa.md
+  presentation/03-slide-brief-for-designer.md
+  PROJECT-BRIEF.md
+  design/adr/
+  design/00-product-spec.md
+  design/05-prompts.md
+  design/frontend-redesign-brief.md
+  diagrams/README.md
+
+nav:
+  - Home: index.md
+  - Product Overview: presentation/01-product-deep-dive.md
+  - Architecture: design/01-architecture.md
+  - Data Model: design/02-database.md
+  - System Diagrams:
+      - Components: diagrams/component-diagram.md
+      - Mission Graph: diagrams/graph-diagram.md
+      - Sequences: diagrams/sequence-diagrams.md
+      - Domain Classes: diagrams/class-diagrams.md
+      - Entity Relationships: diagrams/er-diagram.md
+  - Guardrails & Policy: design/04-guardrails.md
+  - Provider Memory & Reuse: design/08-provider-memory.md
+  - Observability: design/03-observability.md
+  - Testing: design/06-testing.md
+  - Code Standards: design/07-code-standards.md

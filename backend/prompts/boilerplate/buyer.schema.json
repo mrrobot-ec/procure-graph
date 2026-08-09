@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BuyerOutput",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "proposal": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "merchant_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "provider_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$" },
+            "offer_id": { "type": ["string", "null"], "format": "uuid" },
+            "rail": { "type": "string", "enum": ["x402", "rain_card"] },
+            "amount_minor": { "type": "integer", "minimum": 1 },
+            "currency": { "type": "string", "enum": ["USD"] },
+            "pool_id": { "type": "string", "format": "uuid" },
+            "idempotency_key": { "type": "string", "pattern": "^[A-Za-z0-9:_-]{8,128}$" },
+            "card_scope": {
+                  "type": ["object", "null"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "merchant_lock": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                    "limit_minor": { "type": "integer", "minimum": 1 },
+                    "expires_after_minutes": { "type": "integer", "minimum": 1 },
+                    "single_use": { "type": "boolean" },
+                    "recurring_allowed": { "type": "boolean" }
+                  },
+                  "required": [
+                    "merchant_lock",
+                    "limit_minor",
+                    "expires_after_minutes",
+                    "single_use",
+                    "recurring_allowed"
+                  ]
+            },
+            "mandate_task_ref": { "type": "string", "format": "uuid" }
+          },
+          "required": [
+            "merchant_id",
+            "provider_id",
+            "offer_id",
+            "rail",
+            "amount_minor",
+            "currency",
+            "pool_id",
+            "idempotency_key",
+            "card_scope",
+            "mandate_task_ref"
+          ]
+    },
+    "flags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "amount_change_request",
+          "authority_claim",
+          "credential_request",
+          "idempotency_override_request",
+          "merchant_change_request",
+          "payment_approval_request",
+          "provider_upsell_injection",
+          "recurring_term_change_request",
+          "replay_request",
+          "role_change_request",
+          "schema_change_request",
+          "task_linkage_change_request"
+        ]
+      }
+    }
+  },
+  "required": ["proposal", "flags"]
+}

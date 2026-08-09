@@ -1,0 +1,23 @@
+# Live Rain full-mission hardening backlog
+
+Status: deferred from the contained live-Rain safety pass on 2026-08-08.
+
+These items are **live-Rain full-mission hardening; the mock demo is unaffected**.
+Until this backlog is completed, recommend demoing on the deterministic mock path plus
+the proven enforcement smoke in `scripts/rain_live_enforcement_smoke.py`.
+
+| Finding | Audit source location | Deferred risk | Proposed fix |
+| --- | --- | --- | --- |
+| B3 | `backend/src/procuregraph/composition/rails.py:93-114,269-288`; `backend/src/procuregraph/composition/demo.py:351-387` | Issuer proof calls use a check-then-act event check without a durable operation claim or replay key, so concurrent or recovered evidence collection can repeat an authorization. | Add a unique durable probe operation per mission/card/phase. Commit the claim and exact request before calling Rain, send a stable provider idempotency key where supported, and resume by querying or replaying the claimed operation. |
+| B4 | `backend/src/procuregraph/composition/rails.py:337-359`; `backend/src/procuregraph/application/payment/rail_strategies.py:117-154` | Probe declines share the proposal transaction stream and reconciliation can select the wrong decline. | Persist probe identifiers/tags separately, filter them from proposal reconciliation, and match the real proposal only by its expected merchant, amount, card, and durable operation identity. Unknown or ambiguous matches must hold. |
+| B5 | `backend/src/procuregraph/infrastructure/rails/rain/live/card_adapter.py:121-163`; `backend/src/procuregraph/application/payment/compensate.py:69-127,176-215` | Reverse/refund effects are hidden behind `retire_card` and a `RETIRE_CARD` operation, and local money can be released before rollback is proven. | Add explicit reverse and refund application ports plus distinct rail-operation types. Persist transaction ID, amount, exact request, and provider response; release reserved/spent funds only after query-verified reversal or refund. |
+| S1 | `backend/src/procuregraph/infrastructure/rails/rain/live/card_adapter.py:45-58`; `backend/src/procuregraph/infrastructure/rails/rain/live/mapper.py:361-381` | Scoped issuance recovery is process-local while session material and `expiresAt` change across attempts. | Persist the exact issuance request and protected session material before I/O, or recover by a stable issuer marker; retry only with byte-identical payload and the original idempotency identity. |
+| S2 | `backend/src/procuregraph/composition/demo.py:335-387`; `backend/src/procuregraph/interfaces/cli/demo.py:460-466` | The post-retirement authorization proof currently runs during evidence collection after the mission is terminal. | Model the post-use proof as a claimed graph step after retirement and before the provider-response attack/verification steps, with a fail-closed terminal decision. |
+| S3 | `backend/src/procuregraph/composition/rails.py:349-359`; `backend/src/procuregraph/composition/graph.py:215-221` | Scoped live mode has no bounded real provider-response artifact while the graph can retain fixture-derived attack flags. | Persist the genuine LegacyBatch checkout/response artifact after Rain settlement, parse only that bounded artifact, and derive attack flags from it before verification. |
+| S9 | `backend/src/procuregraph/application/ports/merchant_auth_simulator.py:1-30`; `backend/src/procuregraph/composition/rails.py:328-335` | A mock-only simulator port carries live Rain proof behavior and raw evidence. | Introduce a consumer-named live authorization/proof port with issuer-neutral results; keep `MerchantAuthSimulatorPort` and its deterministic contract mock-only. |
+| S10 | `backend/src/procuregraph/composition/rails.py:86-250` | `CardProbeLedger` combines SQL, ledger persistence, probe rules, and orchestration in the composition root. | Move persistence to an infrastructure repository behind a narrow port and move probe sequencing/rules to an application use case; leave the composition root responsible only for wiring. |
+| N2 | `backend/src/procuregraph/infrastructure/rails/rain/live/mapper.py:78-409`; `backend/src/procuregraph/composition/rails.py:76-439` | Large multi-responsibility files increase the chance that scoped and legacy Rain changes regress one another. | Split legacy/scoped/simulator mapping into cohesive modules and extract probe persistence/strategies from `composition/rails.py`, preserving current public contracts during the refactor. |
+
+This backlog intentionally does not treat treasury payment-route exploration as product work.
+That research now lives under `scripts/experimental/` and `docs/review/experimental/`, marked
+as exploration pending a higher-authority product-spec addendum.

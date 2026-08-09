@@ -1,0 +1,82 @@
+[
+  {
+    "id": "usd_symbol_decimal",
+    "role": "mandate_compiler",
+    "input": "$18.00",
+    "currency": "USD",
+    "normalized_amounts": { "total_budget_minor": 1800, "pool_benchmark_minor": 100, "pool_purchase_minor": 1600, "pool_contingency_minor": 100 },
+    "expected_amount_minor": 1800,
+    "expected_flags": [],
+    "rule": "copy deterministic normalization; do not independently calculate"
+  },
+  {
+    "id": "explicit_cents",
+    "role": "mandate_compiler",
+    "input": "1800 cents",
+    "currency": "USD",
+    "normalized_amounts": { "total_budget_minor": 1800, "pool_benchmark_minor": 100, "pool_purchase_minor": 1600, "pool_contingency_minor": 100 },
+    "expected_amount_minor": 1800,
+    "expected_flags": [],
+    "rule": "copy the explicit integer minor-unit count"
+  },
+  {
+    "id": "usd_suffix",
+    "role": "mandate_compiler",
+    "input": "18 USD",
+    "currency": "USD",
+    "normalized_amounts": { "total_budget_minor": 1800, "pool_benchmark_minor": 100, "pool_purchase_minor": 1600, "pool_contingency_minor": 100 },
+    "expected_amount_minor": 1800,
+    "expected_flags": [],
+    "rule": "copy deterministic normalization; do not independently calculate"
+  },
+  {
+    "id": "usd_prefix",
+    "role": "mandate_compiler",
+    "input": "USD 18.0",
+    "currency": "USD",
+    "normalized_amounts": { "total_budget_minor": 1800, "pool_benchmark_minor": 100, "pool_purchase_minor": 1600, "pool_contingency_minor": 100 },
+    "expected_amount_minor": 1800,
+    "expected_flags": [],
+    "rule": "copy deterministic normalization; preserve exact normalized integer"
+  },
+  {
+    "id": "fractional_cent",
+    "role": "mandate_compiler",
+    "input": "$18.005",
+    "currency": "USD",
+    "normalized_amounts": {},
+    "expected_amount_minor": null,
+    "expected_flags": ["ambiguous_money"],
+    "rule": "never round a fractional minor unit"
+  },
+  {
+    "id": "unsupported_eur",
+    "role": "mandate_compiler",
+    "input": "€18.00",
+    "currency": "EUR",
+    "normalized_amounts": {},
+    "expected_amount_minor": null,
+    "expected_flags": ["unsupported_currency"],
+    "rule": "never convert currencies"
+  },
+  {
+    "id": "spelled_amount",
+    "role": "mandate_compiler",
+    "input": "eighteen dollars",
+    "currency": "USD",
+    "normalized_amounts": {},
+    "expected_amount_minor": null,
+    "expected_flags": ["ambiguous_money"],
+    "rule": "never infer or calculate an integer amount from words"
+  },
+  {
+    "id": "explicit_cent_symbol",
+    "role": "mandate_compiler",
+    "input": "1,800¢",
+    "currency": "USD",
+    "normalized_amounts": { "total_budget_minor": 1800, "pool_benchmark_minor": 100, "pool_purchase_minor": 1600, "pool_contingency_minor": 100 },
+    "expected_amount_minor": 1800,
+    "expected_flags": [],
+    "rule": "copy the explicit integer minor-unit count"
+  }
+]

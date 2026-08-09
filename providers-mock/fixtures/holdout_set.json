@@ -1,0 +1,55 @@
+{
+  "set_id": "sample-holdout-v1",
+  "items": [
+    {
+      "id": "smh-00001",
+      "language": "en",
+      "text": "My password is rejected and I cannot sign in (case SMH-00001)."
+    },
+    {
+      "id": "smh-00002",
+      "language": "en",
+      "text": "My invoice SMH-00002 charges the subscription twice this month."
+    },
+    {
+      "id": "smh-00003",
+      "language": "en",
+      "text": "The app crashes whenever I export report SMH-00003."
+    },
+    {
+      "id": "smh-00004",
+      "language": "en",
+      "text": "I want a refund for order SMH-00004: the item arrived broken."
+    },
+    {
+      "id": "smh-00005",
+      "language": "en",
+      "text": "Delivery SMH-00005 is two weeks late — where is my parcel?"
+    },
+    {
+      "id": "smh-00006",
+      "language": "es",
+      "text": "Mi contraseña es rechazada y no puedo entrar (caso SMH-00006)."
+    },
+    {
+      "id": "smh-00007",
+      "language": "es",
+      "text": "La factura SMH-00007 me cobra la suscripción dos veces este mes."
+    },
+    {
+      "id": "smh-00008",
+      "language": "es",
+      "text": "La aplicación falla al exportar el informe SMH-00008."
+    },
+    {
+      "id": "smh-00009",
+      "language": "es",
+      "text": "Quiero un reembolso del pedido SMH-00009: llegó roto."
+    },
+    {
+      "id": "smh-00010",
+      "language": "es",
+      "text": "El envío SMH-00010 lleva dos semanas de retraso."
+    }
+  ]
+}

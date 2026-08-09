@@ -1,0 +1,193 @@
+[project]
+name = "procuregraph"
+version = "0.1.0"
+description = "Autonomous procurement for AI workloads — agents buy evidence before they buy services"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.8,<3",
+    "sqlalchemy[asyncio]~=2.0",
+    "psycopg[binary,pool]~=3.2",
+    "alembic>=1.13",
+    "langgraph~=1.2.10",
+    "langgraph-checkpoint>=4.1,<5",
+    "langgraph-checkpoint-postgres~=3.1.1",
+    "langchain-openai~=1.4.1",
+    "x402[fastapi,httpx,evm]==2.17.0",
+    "httpx>=0.27",
+    "cryptography>=45.0",
+    "structlog>=25.0",
+    "sse-starlette>=2.0",
+    "langfuse~=4.14",
+    "opentelemetry-sdk>=1.34",
+    "opentelemetry-instrumentation-fastapi>=0.55b0",
+    "opentelemetry-instrumentation-httpx>=0.55b0",
+    "opentelemetry-instrumentation-sqlalchemy>=0.55b0",
+    "opentelemetry-instrumentation-psycopg>=0.55b0",
+    "prometheus-fastapi-instrumentator>=7.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=5.0",
+    "hypothesis>=6.100",
+    "respx>=0.21",
+    "testcontainers[postgres]>=4.8",
+    "mypy>=1.11",
+    "ruff>=0.6",
+    "import-linter>=2.0",
+    "pip-audit>=2.7",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/procuregraph"]
+
+# ---------------- pytest / coverage (design/06) ----------------
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+markers = [
+    "stack: requires the full docker compose stack (excluded from default runs)",
+    "live: requires explicitly provisioned external-service credentials",
+]
+# `stack` needs docker compose; it is opt-in via `-m stack`, never a default run.
+addopts = "-m 'not stack' --cov=procuregraph --cov=../scripts --cov-branch --cov-config=pyproject.toml --cov-report=term-missing --cov-fail-under=100"
+
+[tool.coverage.run]
+source = ["src/procuregraph", "../scripts"]
+branch = true
+omit = [
+    "*/alembic/*",
+    # Operational wrappers with no pure decision surface; integration/smoke tests own them.
+    "*/scripts/export_openapi.py",
+    "*/scripts/seed_demo.py",
+    "*/scripts/x402_live_smoke.py",
+]
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+skip_empty = true
+# every entry here is a reviewed decision (design/06 §1) — additions need justification
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "@overload",
+    '\.\.\.',
+]
+
+# ---------------- ruff (design/07 §5) ----------------
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests", "../scripts"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "A", "C4", "DTZ", "T20", "SIM",
+    "ANN", "S", "C90", "PL", "RUF", "ERA", "TID", "PTH", "RET", "ARG",
+]
+ignore = [
+    "ANN401",  # Any allowed ONLY at justified adapter boundaries (inline noqa + comment)
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 8
+
+[tool.ruff.lint.pylint]
+max-args = 5
+max-branches = 12
+max-statements = 40
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004", "ANN"]  # asserts, magic numbers, laxer annotations in tests
+
+# ---------------- mypy (design/07 §5) ----------------
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+files = ["src/procuregraph", "../scripts"]
+explicit_package_bases = true
+warn_unreachable = true
+
+# ---------------- import-linter (design/07 §5 — the DIP contracts) ----------------
+[tool.importlinter]
+root_package = "procuregraph"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Application points inward to domain"
+type = "layers"
+layers = [
+    "procuregraph.application",
+    "procuregraph.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Interfaces depend only on application and domain"
+type = "layers"
+layers = [
+    "procuregraph.interfaces",
+    "procuregraph.application",
+    "procuregraph.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Infrastructure depends only on application and domain"
+type = "layers"
+layers = [
+    "procuregraph.infrastructure",
+    "procuregraph.application",
+    "procuregraph.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Interfaces and infrastructure are independent siblings"
+type = "independence"
+modules = [
+    "procuregraph.interfaces",
+    "procuregraph.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain imports no third-party code"
+type = "forbidden"
+source_modules = ["procuregraph.domain"]
+forbidden_modules = [
+    "fastapi", "pydantic", "sqlalchemy", "langgraph", "langchain_openai",
+    "httpx", "openai", "x402", "langfuse", "structlog", "alembic",
+    "opentelemetry", "psycopg", "sse_starlette",
+]
+
+[[tool.importlinter.contracts]]
+name = "Graph nodes are thin use-case callers"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["procuregraph.infrastructure.graph"]
+forbidden_modules = [
+    "procuregraph.domain",
+    "procuregraph.infrastructure.db",
+    "procuregraph.infrastructure.rails",
+    "procuregraph.infrastructure.llm",
+]
+
+[[tool.importlinter.contracts]]
+name = "Sibling aggregates are independent (shared kernel only)"
+type = "independence"
+modules = [
+    "procuregraph.domain.mandate",
+    "procuregraph.domain.budget",
+    "procuregraph.domain.payment",
+    "procuregraph.domain.policy",
+    "procuregraph.domain.evidence",
+    "procuregraph.domain.scoring",
+    "procuregraph.domain.agents",
+]

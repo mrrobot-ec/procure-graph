@@ -1,0 +1,20 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+.coverage
+coverage.xml
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+dist/
+*.egg-info/
+.DS_Store
+
+# local scratch — never commit
+tmp/
+output/
+
+# mkdocs build output
+site/

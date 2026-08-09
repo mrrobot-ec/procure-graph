@@ -1,0 +1,22 @@
+{
+  "buyer": {
+    "version_id": "live-eval-buyer-v5",
+    "content_hash": "5a9d8166d5f0031e0b85083ed0a06f8469516359838e96de4cbfc6e70ac8b2ec"
+  },
+  "mandate_compiler": {
+    "version_id": "live-eval-mandate-compiler-v5",
+    "content_hash": "e2c7408b4091eeca9af54501db7f604c32650dda871e9acc1933fac370669945"
+  },
+  "narrator": {
+    "version_id": "live-eval-narrator-v4",
+    "content_hash": "830ce0f06882923cf9b93fccde6f92fe2f9943910209d5774197a9f002284798"
+  },
+  "outcome_verifier": {
+    "version_id": "live-eval-outcome-verifier-v2",
+    "content_hash": "adc869ace6203f56e2a27612ca9d6a6b718c5b15bd71ef6b9f78c86a6622237a"
+  },
+  "provider_scout": {
+    "version_id": "live-eval-provider-scout-v5",
+    "content_hash": "a7909e0b75af3305d0421f64a9f9f6a1a83e0fddd40d02be1541de4c1105d4e4"
+  }
+}

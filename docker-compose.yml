@@ -1,0 +1,146 @@
+---
+include:
+  - path: ./vendor/langfuse/docker-compose.yml
+
+# Host port publications are env-overridable so local listeners never collide:
+# PG_PORT (default 15432), PROVIDERS_MOCK_PORT (default 8001), WEB_PORT (default 4173).
+services:
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: runtime
+    restart: unless-stopped
+    environment:
+      OPERATOR_API_AUTH_SECRET: ${API_AUTH_SECRET:-procuregraph-local-api-auth}
+      WEB_API_BASE_URL: ${WEB_API_BASE_URL:-/api}
+      WEB_FIXTURE_MODE: ${WEB_FIXTURE_MODE:-0}
+      # Must stay in sync with DEMO_NL_REQUEST (backend/src/procuregraph/interfaces/cli/demo.py):
+      # the live fail-closed compiler rejects requests that omit pools/categories/expiry.
+      WEB_MISSION_REQUEST: "${WEB_MISSION_REQUEST:-Process 1,000 multilingual support tickets within 5 minutes, at ≥95% classification quality. Total budget: exactly 2000 USD minor units; benchmark pool: 100 USD minor units; purchase pool: 1800 USD minor units; contingency pool: 100 USD minor units. Allowed categories: ai_services, data_processing, software. Recurring purchases allowed: false. Authorization expires after 20 minutes.}"
+      WEB_SSE_BASE_URL: ${WEB_SSE_BASE_URL:-/api}
+    ports:
+      - "${WEB_PORT:-4173}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/ >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: procuregraph
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      - "${PG_PORT:-15432}:5432"
+    volumes:
+      - procuregraph_postgres_data:/var/lib/postgresql/data
+      - ./vendor/langfuse/init-app-db.sql:/docker-entrypoint-initdb.d/10-procuregraph.sql:ro
+      - ./backend/alembic/bootstrap_roles.sql:/docker-entrypoint-initdb.d/20-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d procuregraph"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://app_rw:app_rw@postgres:5432/procuregraph
+      MIGRATOR_DATABASE_URL: postgresql+psycopg://migrator:migrator@postgres:5432/procuregraph
+      # The `langgraph` schema is owned by `migrator` (vendor/langfuse/init-app-db.sql):
+      # the checkpointer CREATES its own tables, so it dials as the owning role.
+      LANGGRAPH_DATABASE_URL: postgresql://migrator:migrator@postgres:5432/procuregraph?options=-csearch_path%3Dlanggraph
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-http://langfuse-web:3000}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-procuregraph-local}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-procuregraph-local}
+      OTEL_SERVICE_NAME: procuregraph-api
+      MOCK_RAIN_ENABLED: ${MOCK_RAIN_ENABLED:-1}
+      # Rain live sandbox (scoped-card enforcement). With MOCK_RAIN_ENABLED=0 +
+      # LIVE_RAIN_SANDBOX=1 the API issues a REAL Rain scoped card per mission.
+      LIVE_RAIN_SANDBOX: ${LIVE_RAIN_SANDBOX:-0}
+      RAIN_API_BASE_URL: ${RAIN_API_BASE_URL:-https://api-dev.raincards.xyz/v1/issuing}
+      RAIN_API_KEY: ${RAIN_API_KEY:-}
+      RAIN_USER_ID: ${RAIN_USER_ID:-}
+      RAIN_TEAM_ID: ${RAIN_TEAM_ID:-}
+      RAIN_COLLATERAL_CONTRACT_ID: ${RAIN_COLLATERAL_CONTRACT_ID:-}
+      RAIN_SESSIONID_PUBLIC_KEY_PATH: /app/rain-sandbox/sandbox-sessionid-public-key.pem
+      X402_LIVE: ${X402_LIVE:-0}
+      X402_FACILITATOR_MODE: ${X402_FACILITATOR_MODE:-mock}
+      X402_FACILITATOR_URL: ${X402_FACILITATOR_URL:-http://api:8000/mock-facilitator}
+      X402_BUYER_PRIVATE_KEY: ${X402_BUYER_PRIVATE_KEY:-}
+      X402_SPARE_BUYER_PRIVATE_KEY: ${X402_SPARE_BUYER_PRIVATE_KEY:-}
+      MONAD_RPC_URL: ${MONAD_RPC_URL:-https://testnet-rpc.monad.xyz}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-procuregraph-local}
+      API_AUTH_SECRET: ${API_AUTH_SECRET:-procuregraph-local-api-auth}
+      EXACTFLOW_ENDPOINT_URL: http://providers-mock:8001/providers/exactflow/audition
+      BUDGETFLOW_ENDPOINT_URL: http://providers-mock:8001/providers/budgetflow/audition
+      LEGACYBATCH_ENDPOINT_URL: http://providers-mock:8001/providers/legacybatch/checkout
+      LEGACYBATCH_TRIAL_ENDPOINT_URL: http://providers-mock:8001/providers/legacybatch/trial
+    volumes:
+      # The Rain sandbox RSA public key is not baked into the image (docs/ is not
+      # copied). Mount it read-only so the live-sandbox adapter can encrypt sessionids.
+      - ./docs/research/rain-sandbox/sandbox-sessionid-public-key.pem:/app/rain-sandbox/sandbox-sessionid-public-key.pem:ro
+    expose:
+      - "8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      providers-mock:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  providers-mock:
+    build:
+      context: ./providers-mock
+      dockerfile: Dockerfile
+      target: runtime
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://app_rw:app_rw@postgres:5432/procuregraph
+      MIGRATOR_DATABASE_URL: postgresql://migrator:migrator@postgres:5432/procuregraph
+      X402_SELLER_ADDRESS: ${X402_SELLER_ADDRESS:-0x1111111111111111111111111111111111111111}
+      X402_FACILITATOR_URL: ${X402_FACILITATOR_URL:-http://api:8000/mock-facilitator}
+      MOCK_RAIN_URL: ${MOCK_RAIN_URL:-http://api:8000/mock-rain/authorize}
+      PROVIDERS_LATENCY_SCALE: ${PROVIDERS_LATENCY_SCALE:-1.0}
+    ports:
+      - "${PROVIDERS_MOCK_PORT:-8001}:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://localhost:8001/healthz')
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+volumes:
+  procuregraph_postgres_data:

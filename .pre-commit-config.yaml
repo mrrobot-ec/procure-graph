@@ -1,0 +1,26 @@
+---
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.1
+    hooks:
+      - id: ruff-check
+        args: ["--config=backend/pyproject.toml"]
+        files: ^backend/(src|tests)/.*\.py$
+      - id: ruff-format
+        args: ["--config=backend/pyproject.toml"]
+        files: ^backend/(src|tests)/.*\.py$
+
+  - repo: local
+    hooks:
+      - id: mypy-incremental
+        name: mypy (incremental)
+        entry: bash -c 'cd backend && uv run mypy --incremental'
+        language: system
+        pass_filenames: false
+        files: ^backend/src/.*\.py$
+      - id: backend-unit-tests
+        name: backend unit tests
+        entry: bash -c 'cd backend && uv run pytest tests/unit'
+        language: system
+        pass_filenames: false
+        files: ^backend/(src|tests/unit)/.*\.py$

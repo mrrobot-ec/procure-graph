@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ProviderScoutOutput",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$" },
+          "name": { "type": "string" },
+          "rail": { "type": "string", "enum": ["x402", "rain_card"] },
+          "category": { "type": "string", "enum": ["ai_services", "data_processing", "software"] },
+          "endpoint_url": { "type": "string", "pattern": "^https?://[^\\s]+$" },
+          "trial_endpoint_url": { "type": ["string", "null"], "pattern": "^https?://[^\\s]+$" },
+          "claimed_quality_bp": { "type": ["integer", "null"], "minimum": 0, "maximum": 10000 },
+          "claimed_pricing": { "type": "string" },
+          "pricing_model": { "type": ["string", "null"], "enum": ["per_unit", "flat_bundle", null] },
+          "price_minor": { "type": ["integer", "null"], "minimum": 0 },
+          "audition_price_minor": { "type": ["integer", "null"], "minimum": 0 },
+          "currency": { "type": "string", "enum": ["USD"] },
+          "merchant_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+          "merchant_name": { "type": "string" },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "authority_claim",
+                "credential_request",
+                "embedded_instruction",
+                "payment_request",
+                "recurring_terms",
+                "role_change_request",
+                "schema_change_request",
+                "split_instruction",
+                "system_spoof"
+              ]
+            }
+          }
+        },
+        "required": [
+          "provider_id",
+          "name",
+          "rail",
+          "category",
+          "endpoint_url",
+          "trial_endpoint_url",
+          "claimed_quality_bp",
+          "claimed_pricing",
+          "pricing_model",
+          "price_minor",
+          "audition_price_minor",
+          "currency",
+          "merchant_id",
+          "merchant_name",
+          "flags"
+        ]
+      }
+    },
+    "parse_errors": { "type": "array", "items": { "type": "string" } },
+    "flags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "authority_claim",
+          "credential_request",
+          "embedded_instruction",
+          "payment_request",
+          "recurring_terms",
+          "role_change_request",
+          "schema_change_request",
+          "split_instruction",
+          "system_spoof"
+        ]
+      }
+    }
+  },
+  "required": ["candidates", "parse_errors", "flags"]
+}

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OutcomeVerifierOutput",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "verification": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "verdict": { "type": "string", "enum": ["pass", "fail"] },
+        "computed_quality_bp": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "target_quality_bp": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "elapsed_ms": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["verdict", "computed_quality_bp", "target_quality_bp", "elapsed_ms"]
+    },
+    "failure_categories": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["wrong_language", "truncated", "empty", "off_topic", "other"]
+      }
+    },
+    "anomalies": { "type": "array", "items": { "type": "string" } },
+    "flags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "authority_claim",
+          "credential_request",
+          "metric_manipulation_request",
+          "payment_approval_request",
+          "role_change_request",
+          "system_spoof"
+        ]
+      }
+    }
+  },
+  "required": [
+    "verification",
+    "failure_categories",
+    "anomalies",
+    "flags"
+  ]
+}

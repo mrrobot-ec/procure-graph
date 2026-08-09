@@ -1,0 +1,95 @@
+"""LLM infrastructure: structured calls, pinned prompts, Tier-2 evals, port bindings."""
+
+from procuregraph.infrastructure.llm.client import (
+    ChatClient,
+    ChatReply,
+)
+from procuregraph.infrastructure.llm.errors import (
+    EvalBudgetExceededError,
+    EvalCorpusError,
+    LlmAdapterError,
+    LlmOutputInvalidError,
+    LlmRefusedError,
+    PromptHashMismatchError,
+    SchemaValidationError,
+    UnknownRoleError,
+)
+from procuregraph.infrastructure.llm.evalrunner import (
+    CandidateOutput,
+    EvalBudget,
+    EvalPaths,
+    EvalRunner,
+    EvalRunResult,
+)
+from procuregraph.infrastructure.llm.metrics import PromptMetrics
+from procuregraph.infrastructure.llm.port_binding import (
+    LlmBuyerProposal,
+    LlmMandateCompiler,
+    LlmPromptGenerator,
+    LlmProviderDocNormalizer,
+)
+from procuregraph.infrastructure.llm.prompt_store import (
+    FilePromptStore,
+    LangfuseMirror,
+    LangfuseSdkMirror,
+    LoadedPrompt,
+    NullLangfuseMirror,
+    PinnedPromptResolver,
+    PromptPin,
+    content_hash,
+    langfuse_mirror_from_env,
+)
+from procuregraph.infrastructure.llm.structured import (
+    LlmConfig,
+    LlmInput,
+    LlmSuccess,
+    OutputContract,
+    PromptResolver,
+    PromptSelection,
+    RefusalResult,
+    StructuredLLM,
+    UntrustedText,
+    escape_untrusted,
+)
+
+__all__ = [
+    "CandidateOutput",
+    "ChatClient",
+    "ChatReply",
+    "EvalBudget",
+    "EvalBudgetExceededError",
+    "EvalCorpusError",
+    "EvalPaths",
+    "EvalRunResult",
+    "EvalRunner",
+    "FilePromptStore",
+    "LangfuseMirror",
+    "LangfuseSdkMirror",
+    "LlmAdapterError",
+    "LlmBuyerProposal",
+    "LlmConfig",
+    "LlmInput",
+    "LlmMandateCompiler",
+    "LlmOutputInvalidError",
+    "LlmPromptGenerator",
+    "LlmProviderDocNormalizer",
+    "LlmRefusedError",
+    "LlmSuccess",
+    "LoadedPrompt",
+    "NullLangfuseMirror",
+    "OutputContract",
+    "PinnedPromptResolver",
+    "PromptHashMismatchError",
+    "PromptMetrics",
+    "PromptPin",
+    "PromptResolver",
+    "PromptSelection",
+    "RefusalResult",
+    "SchemaValidationError",
+    "StructuredLLM",
+    "UnknownRoleError",
+    "UntrustedText",
+    "content_hash",
+    "escape_untrusted",
+    "langfuse_mirror_from_env",
+]
